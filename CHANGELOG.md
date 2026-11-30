@@ -2,6 +2,14 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.8.2] - 2026-11-30
+
+### Changed
+- Dependencies: `@arkade-os/sdk` ^0.5.15 (was 0.5.13). 0.5.14 fixes interrupted-send recovery and input ownership across lock/restart; 0.5.15 refuses BIP-341-invalid tapscript signatures and deprecates the legacy delegate provider. Mark still only uses `ArkAddress`, whose decode/encode/`pkScript` API is unchanged. New Executor, compiler and RFQ-swap features are unused.
+- `@satora/swap` ^1.13.0 (was 1.11.1), pinned by `npm-shrinkwrap.json`. Escrow signing typings (`signEscrowArkTx` / `signEscrowCheckpoints`) are unchanged from 1.11.1. The first-claim log line Mark swallows (`No pending Arkade claim found; submitting a new claim`) is unchanged. 1.12–1.13 add optional bitcoin payout slippage (default 0) and a payment claim-window check; `getQuote` / `createSwap` / `gaslessFundingPlan` that Mark calls are still present. The package still depends on `@arkade-os/sdk` ^0.5.5.
+- `viem` is **2.58.8** (was 2.58.4, exact pin). Patch notes add chains, ERC-20/721/4626 typings and `viem/tempo` APIs. Mark uses viem only for the recovery-sweep signer; those optional APIs are unused. `@satora/swap` still pins its own nested `viem` 2.52.2; Mark does not override it.
+- `@types/node` stays on **20.19.43** (already the latest 20.x). Mark's `engines` is `node >= 20.19`, so types stay on that major rather than jumping to 26.
+
 ## [0.8.1] - 2026-11-28
 
 ### Added

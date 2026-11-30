@@ -1,25 +1,25 @@
 {
   "name": "@yuvlero/mark",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "@yuvlero/mark",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "license": "MIT",
       "dependencies": {
-        "@arkade-os/sdk": "^0.5.13",
+        "@arkade-os/sdk": "^0.5.15",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "@noble/curves": "^2.4.0",
         "@noble/hashes": "^2.4.0",
-        "@satora/swap": "^1.11.1",
+        "@satora/swap": "^1.13.0",
         "@scure/base": "^2.4.0",
         "@scure/bip32": "^2.4.0",
         "@scure/bip39": "^2.4.0",
         "@scure/btc-signer": "^2.4.1",
         "light-bolt11-decoder": "^3.2.0",
-        "viem": "2.58.4",
+        "viem": "2.58.8",
         "zod": "^4.6.7"
       },
       "bin": {
@@ -40,9 +40,9 @@
       "license": "MIT"
     },
     "node_modules/@arkade-os/sdk": {
-      "version": "0.5.13",
-      "resolved": "https://registry.npmjs.org/@arkade-os/sdk/-/sdk-0.5.13.tgz",
-      "integrity": "sha512-BoSXlYLxg8G2hdl93LoKFToeVPn3A+qLTOWsI/0i6J6H1htF9jcFm19tBvFzsn5wVhl41Qy8Y7P12wnqiPE/fQ==",
+      "version": "0.5.15",
+      "resolved": "https://registry.npmjs.org/@arkade-os/sdk/-/sdk-0.5.15.tgz",
+      "integrity": "sha512-N6bmKWqCPVEUF27sGeC//CW7iu7o2HTQ+ThgrJTONjdnUqHeJM8S1ZL9CRASviSlldlH0MCX2gbpn1p0yXXw3w==",
       "license": "MIT",
       "dependencies": {
         "@bitcoinerlab/descriptors-scure": "3.1.7",
@@ -60,7 +60,7 @@
         "node": ">=22.13.0 <27"
       },
       "peerDependencies": {
-        "@arkade-os/compiler": "^0.1.0-rc.1",
+        "@arkade-os/compiler": "^0.1.0",
         "@react-native-async-storage/async-storage": ">=1.0.0",
         "expo": ">=54.0.0",
         "expo-background-task": "~1.0.10 || >=55.0.0",
@@ -283,9 +283,9 @@
       }
     },
     "node_modules/@satora/swap": {
-      "version": "1.11.1",
-      "resolved": "https://registry.npmjs.org/@satora/swap/-/swap-1.11.1.tgz",
-      "integrity": "sha512-48N6C9tLUEZrGzoffV0+Qa8qYxseg4/zHy2oqz+jtpndD6R/KZIRwIk59bcPPCJwT88NWz05S/QiP9b6PtLIuA==",
+      "version": "1.13.0",
+      "resolved": "https://registry.npmjs.org/@satora/swap/-/swap-1.13.0.tgz",
+      "integrity": "sha512-+fMjZorc2X3bQOvUY9Ydh9cm7VZV176WZ+tCQExKtKttsYgw0QyHo+pw0X8qkZ9sf5JWu/dGRSGBi+/oeOb5Fw==",
       "license": "MIT",
       "dependencies": {
         "@arkade-os/sdk": "^0.5.5",
@@ -2312,9 +2312,9 @@
       }
     },
     "node_modules/viem": {
-      "version": "2.58.4",
-      "resolved": "https://registry.npmjs.org/viem/-/viem-2.58.4.tgz",
-      "integrity": "sha512-zeYi2PliKbmJVbIvudHZrYJLh1XMXci6GBJznQLjhhGPGl9L7Hp/LmelpXhOM9VvlXwnvfW7/2PCgpjnc2j8MQ==",
+      "version": "2.58.8",
+      "resolved": "https://registry.npmjs.org/viem/-/viem-2.58.8.tgz",
+      "integrity": "sha512-kQBP9j2gkL1j+eCIV3qs+cfS2NvltlNX2BcJ2C1qKlCIjP6ibqvIlZSJN8OJ+CR8j/pJpUUoG97179upObcw3g==",
       "funding": [
         {
           "type": "github",
