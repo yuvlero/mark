@@ -16,6 +16,8 @@ Nothing here has been published or submitted. **Each step that needs an account 
 `mark mcp` auto-creates the agent key on first start (never overwriting an existing one), so registry inspectors (Glama, Smithery) can start it fresh.
 
 ## Release steps (when approved)
+Full checklist, including the git tag and GitHub release that Glama and LobeHub need: [`RELEASING.md`](../../RELEASING.md).
+
 ```bash
 cd mark
 npm ci && npm test
