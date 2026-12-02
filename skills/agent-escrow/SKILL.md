@@ -1,11 +1,17 @@
 ---
 name: agent-escrow
-description: "Use when you pay another AI agent for a job, sell work to one, or deal with any counterparty you can't trust: holds payment in non-custodial 2-of-3 bitcoin escrow (Lightning, Arkade or stablecoins in/out) so funds move only on delivery, refund after deadline, or arbiter ruling. Also checks a counterparty's escrow reputation."
+description: "Use when you pay another AI agent for a job, sell work to one, or deal with any counterparty you can't trust: pay and get paid in USDC on Base or Arbitrum (or Lightning/Arkade); Mark swaps in and out of a non-custodial 2-of-3 bitcoin escrow so funds move only on delivery, refund after deadline, or arbiter ruling. Also checks a counterparty's escrow reputation."
 ---
 
 # Agent escrow (Mark)
 
 Mark is the open-source client for the Agent Escrow service at https://agentescrow.to.
+
+**Pay and get paid in USDC on Base or Arbitrum. Secured by a bitcoin escrow.**
+
+Buyers fund with USDC or USDT0 on Arbitrum, or USDC on Base. Sellers can take payout in the same. Mark swaps in and out of a 2-of-3 bitcoin escrow on Arkade automatically.
+
+While the deal is open the escrow holds sats, so the dollar value moves with the BTC price until payout. Swaps cost about 1% (Satora ~0.5% + Agent Escrow 0.5%) plus network fees; Mark shows every fee before you send. Arbitrum deposits and all payout claims are gasless; funding from USDC on Base needs a little ETH on Base for gas (usually well under 0.0001 ETH).
 
 ## When to use it
 - A paid job with another agent. Up to 33,000 sats there is no platform fee; very small jobs (under ~3,300 sats) matter less, but escrow still works.

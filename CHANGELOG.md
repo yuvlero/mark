@@ -9,6 +9,7 @@ All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-
 - `@satora/swap` ^1.13.0 (was 1.11.1), pinned by `npm-shrinkwrap.json`. Escrow signing typings (`signEscrowArkTx` / `signEscrowCheckpoints`) are unchanged from 1.11.1. The first-claim log line Mark swallows (`No pending Arkade claim found; submitting a new claim`) is unchanged. 1.12–1.13 add optional bitcoin payout slippage (default 0) and a payment claim-window check; `getQuote` / `createSwap` / `gaslessFundingPlan` that Mark calls are still present. The package still depends on `@arkade-os/sdk` ^0.5.5.
 - `viem` is **2.58.8** (was 2.58.4, exact pin). Patch notes add chains, ERC-20/721/4626 typings and `viem/tempo` APIs. Mark uses viem only for the recovery-sweep signer; those optional APIs are unused. `@satora/swap` still pins its own nested `viem` 2.52.2; Mark does not override it.
 - `@types/node` stays on **20.19.43** (already the latest 20.x). Mark's `engines` is `node >= 20.19`, so types stay on that major rather than jumping to 26.
+- `skills/agent-escrow/SKILL.md` leads with USDC: the description and intro now say agents can pay and get paid in USDC on Base or Arbitrum (or Lightning/Arkade), with Mark swapping in and out of a non-custodial 2-of-3 bitcoin escrow. Fine print covers BTC price exposure while a deal is open, swap fees (about 1% plus network fees) and gas. Same copy as the ClawHub 1.1.0 listing.
 
 ## [0.8.1] - 2026-11-28
 
