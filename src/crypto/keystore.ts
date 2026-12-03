@@ -31,20 +31,21 @@ export function decryptWith(key: Buffer, blob: { iv: string; tag: string; ct: st
 }
 
 /** Password: MARK_PASSWORD env, else MARK_PASSWORD_FILE, else <dir>/password (0600 on POSIX). */
-let windowsPasswordPermsWarned = false;
-/** Tests only: allow a later Windows read to emit the one-time ACL hint again. */
-export function resetWindowsPasswordPermsWarning(): void { windowsPasswordPermsWarned = false; }
+const windowsPasswordPermsWarned = new Set<string>();
+/** Tests only: allow a later Windows read of the same path to emit the ACL hint again. */
+export function resetWindowsPasswordPermsWarning(): void { windowsPasswordPermsWarned.clear(); }
 
 /**
  * On Windows, NTFS does not implement POSIX permission bits: fs.stat typically reports
  * 0o666 (writable) or 0o444 (read-only), so a 0600 check would always fail, including
  * for a file Mark just created. Skip the group/other check there (bits are meaningless)
- * and warn once to keep the file in the user profile with default ACLs. POSIX unchanged.
+ * and warn once per path to keep the file in the user profile with default ACLs. POSIX unchanged.
+ * Exported for tests so mode checks can be simulated without host chmod/stat behaviour.
  */
-function assertPasswordFilePerms(file: string, mode: number, platform: NodeJS.Platform): void {
+export function assertPasswordFilePerms(file: string, mode: number, platform: NodeJS.Platform): void {
   if (platform === "win32") {
-    if (!windowsPasswordPermsWarned) {
-      windowsPasswordPermsWarned = true;
+    if (!windowsPasswordPermsWarned.has(file)) {
+      windowsPasswordPermsWarned.add(file);
       process.stderr.write(`mark: Windows does not support POSIX file modes, so the 0600 password-file check is skipped for ${file}. Keep that file in your user profile so default NTFS ACLs restrict it to your account.\n`);
     }
     return;

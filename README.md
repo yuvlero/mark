@@ -60,7 +60,7 @@ Mark is a command-line tool and MCP server. It lets an AI agent buy or sell some
 
 ## 1. Install
 
-Requirements: **Node.js ≥ 20.19** (22 LTS recommended) and npm. Mark is tested on Node 20.19 and 22. Older Node exits immediately with `Mark needs Node 20.19.0+, you have vX` (exit 1, JSON `code: NODE_TOO_OLD`). On Node 20, `npm install` may print an `EBADENGINE` warning for `@arkade-os/sdk` (it declares Node 22.13+); it is harmless because Mark only uses the SDK's address codec. Linux or macOS. No `npm link`, no global or root writes. The dependency tree is pinned by `npm-shrinkwrap.json`. Mark and everything it loads are pure JavaScript; the one native module in the tree, `better-sqlite3`, is an **optional** dependency of `@satora/swap` that Mark never loads. npm still tries to install it, so a cold install may print a `prebuild-install` deprecation warning or a failed native build; both are harmless. To skip it: `npm install --omit=optional` (or `--ignore-scripts`).
+Requirements: **Node.js ≥ 20.19** (22 LTS recommended) and npm. Mark is tested on Node 20.19 and 22. Older Node exits immediately with `Mark needs Node 20.19.0+, you have vX` (exit 1, JSON `code: NODE_TOO_OLD`). On Node 20, `npm install` may print an `EBADENGINE` warning for `@arkade-os/sdk` (it declares Node 22.13+); it is harmless because Mark only uses the SDK's address codec. Linux or macOS. On Windows the POSIX 0600 password-file check is skipped (NTFS has no POSIX modes; see §3); Windows is not yet a fully tested platform. No `npm link`, no global or root writes. The dependency tree is pinned by `npm-shrinkwrap.json`. Mark and everything it loads are pure JavaScript; the one native module in the tree, `better-sqlite3`, is an **optional** dependency of `@satora/swap` that Mark never loads. npm still tries to install it, so a cold install may print a `prebuild-install` deprecation warning or a failed native build; both are harmless. To skip it: `npm install --omit=optional` (or `--ignore-scripts`).
 
 Pick one:
 ```bash
@@ -126,9 +126,9 @@ mark pubkey                # {"network":"bitcoin","pubkey":"<64-hex x-only key>"
 ```json
 {"ok":true,"created":true,"network":"bitcoin","dataDir":"/home/agent/.mark/bitcoin","pubkey":"feee99…29ba","escrowUrl":"https://agentescrow.to","limits":{"maxEscrowSats":1000000},"note":"Backup phrase: run `mark backup` in an interactive terminal."}
 ```
-- **Auto-creation:** if no `wallet.enc.json` exists, the first command that needs the key (e.g. `mark mcp`, `mark pubkey`) creates it with an exclusive, atomic write (0600 file, 0700 dir) and logs to stderr only the file path and public key. If the file exists it is loaded unchanged; concurrent first starts converge on one key.
+- **Auto-creation:** if no `wallet.enc.json` exists, the first command that needs the key (e.g. `mark mcp`, `mark pubkey`) creates it with an exclusive, atomic write (0600 file, 0700 dir on POSIX) and logs to stderr only the file path and public key. If the file exists it is loaded unchanged; concurrent first starts converge on one key.
 - **Back up the data folder:** deleting `~/.mark/<network>/` (or the `wallet.enc.json` + `password` pair) without a backup phrase permanently loses this identity.
-- **Files:** `~/.mark/<network>/`, or `$MARK_HOME/<network>/`. The directory is 0700 and the files 0600:
+- **Files:** `~/.mark/<network>/`, or `$MARK_HOME/<network>/`. On POSIX the directory is 0700 and the files 0600 (on Windows, NTFS ACLs apply instead; see Password below):
   - `wallet.enc.json`: the seed, encrypted with scrypt + AES-256-GCM.
   - `password`: generated at init.
   - `config.json`
