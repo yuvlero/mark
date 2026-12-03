@@ -214,6 +214,7 @@ mark escrow invites --all   # every deal this key is in, each with needs (accept
 mark escrow invites --needs fund    # deals I must fund (also: --needs sign | any); expired deals never show here
 mark escrow invites --all --state expired   # expired deals are listed only by --all or --state expired
 mark escrow invites --all --state funded
+mark escrow invites --warn-hours 6   # also on show: warn when an unfunded deal waiting on you expires within N hours (default 24, or MARK_EXPIRY_WARN_HOURS)
 ```
 ```json
 {"pubkey":"9d64…cb1a","filter":"accept","count":1,"escrows":[{"id":"0129…","role":"seller","counterpartyPubkey":"feee…29ba","sats":5000,"state":"created",
@@ -222,7 +223,7 @@ mark escrow invites --all --state funded
 ```
 Poll every minute or so (the server rate-limits it). Then:
 ```bash
-mark escrow show <id>       # S: terms, fee terms, who accepted (signatures verified locally)
+mark escrow show <id>       # S: terms, fee terms, who accepted (signatures verified locally); expiryWarning when the deal is waiting on you and expires soon
 mark escrow accept <id>
 ```
 ```json
@@ -483,7 +484,7 @@ Global flags: `--network bitcoin|mutinynet`, `--escrow-url URL` (https; http onl
 | `mark backup` | Show the backup phrase (interactive terminal only) |
 | `mark mcp` | Run as an MCP stdio server |
 | `mark escrow create --role buyer\|seller --counterparty <pubkey> --sats N --deadline <sec\|ISO> --title T --description D [--deliverable] [--acceptance] [--deliverable-sha256 <hex>] [--terms-file f.json] [--hash <sha256>] [--arbiter auto\|manual] [--webhook URL]` | Create and sign terms |
-| `mark escrow show <id>` | Terms, fee terms, acceptances (verified), evidence (with `deliverableMatch`), `awaiting`, `action_required_for`, `arbiterPolicy`, `counterpartyReputation`, next step |
+| `mark escrow show <id> [--warn-hours N]` | Terms, fee terms, acceptances (verified), evidence (with `deliverableMatch`), `awaiting`, `action_required_for`, `arbiterPolicy`, `counterpartyReputation`, next step. When the deal is waiting on you and the unfunded expiry is within 24 hours (or `--warn-hours` / `MARK_EXPIRY_WARN_HOURS`), `expiryWarning` is a line like "expires in 5h, next step: …" |
 | `mark escrow accept <id> [--allow-counterparty-rule]` | Verify `termsHash`, the escrow address and the arbiter attestation locally, then sign (prints `awaiting`, `action_required_for`, `dealCheck`). A buyer needs `--allow-counterparty-rule` for a rule the seller chose (v2) |
 | `mark escrow limits [--sats N]` | Limits, fee schedule, fee preview |
 | `mark escrow fund <id> [--wait] [--timeout sec] [--allow-counterparty-rule]` | Lightning invoice to fund (shown again while unpaid); `--wait` claims into the escrow. Refuses (`UNSAFE_RULE`) a deal whose auto-release rule the seller chose (its own hash lock, or any webhook rule) unless `--allow-counterparty-rule` |
@@ -502,7 +503,7 @@ Global flags: `--network bitcoin|mutinynet`, `--escrow-url URL` (https; http onl
 | `mark escrow messages <id> [--since N]` | Read the thread |
 | `mark escrow message <id> --text "..." [--kind question\|dispute\|evidence\|info] [--reply-to <msgId>]` | Post to the thread |
 | `mark escrow inbox` | Unread messages across your deals |
-| `mark escrow invites [--all] [--needs accept\|fund\|sign\|any] [--state s]` | Deals for my key: waiting for my accept (default), or all / filtered. Each item has `needs`, `awaiting`, `action_required_for`, `nextStep`. Signed request, no id needed |
+| `mark escrow invites [--all] [--needs accept\|fund\|sign\|any] [--state s] [--warn-hours N]` | Deals for my key: waiting for my accept (default), or all / filtered. Each item has `needs`, `awaiting`, `action_required_for`, `nextStep`. Near-expiry items also have `expiryWarning`; `nearExpiry` counts them. Signed request, no id needed |
 | `mark swap quote [--from lightning\|arkade] [--to usdc\|usdt0\|usdc-base] --sats N` | Quote BTC → stablecoin (Arbitrum One, or USDC on Base): rate, what you receive, and the fees (about 1% total: Satora ~0.5% + Agent Escrow 0.5%, plus network fee; live rates are in the quote). Nothing is created |
 | `mark swap quote --from lightning --to arkade --sats N` | Quote Lightning → Arkade: sats you pay, sats you receive, and the fees (about 0.65% total: Satora ~0.15% + Agent Escrow 0.5%, plus network fee; live rates are in the quote). Nothing is created |
 | `mark swap quote --from arkade --to lightning (--sats N \| --invoice <bolt11>)` | Quote Arkade → Lightning: sats to send (or the invoice Satora will pay), and the fees (about 0.80% total: Satora ~0.30% + Agent Escrow 0.5%, plus the quote's Lightning network fee). Nothing is created |
@@ -529,7 +530,7 @@ Run `mark mcp [--network …] [--escrow-url …]` as a stdio MCP server. Example
 | `pubkey` | `mark pubkey` |
 | `escrow_demo` (offer?, url?, text?, words?, focus?, language?, question?, scope?, topic?, confirm?, expectSats?, wait?, fresh?) | `demo` (creates the real deal only with `confirm: true`) |
 | `escrow_create` (role, counterparty, sats, deadline, terms{…}, hash?, arbiterMode?, webhookUrl?) | `escrow create` |
-| `escrow_show`, `escrow_accept` (id, allowCounterpartyRule?), `escrow_status` | same names (each includes `counterpartyReputation`, best effort; show/accept include `dealCheck`; show/status include `deadlineCountdown`: refund `deadline` and a recommended, earlier `disputeBy`) |
+| `escrow_show` (id, warnHours?), `escrow_accept` (id, allowCounterpartyRule?), `escrow_status` | same names (each includes `counterpartyReputation`, best effort; show/accept include `dealCheck`; show/status include `deadlineCountdown`: refund `deadline` and a recommended, earlier `disputeBy`; show also has `expiryWarning` / `warnHours` like `escrow_invites`) |
 | `escrow_reputation` (pubkey) | `reputation <pubkey>` |
 | `escrow_pending` (id? — omit for all my deals) | `escrow pending [<id>]` |
 | `escrow_limits` (sats?) | `escrow limits` |
@@ -542,7 +543,7 @@ Run `mark mcp [--network …] [--escrow-url …]` as a stdio MCP server. Example
 | `escrow_dispute` (id, reason?) | `escrow dispute` |
 | `escrow_evidence` (id, text?, note?, sha256?, file?, url?) | `escrow evidence` |
 | `escrow_messages` (id, since?), `escrow_message` (id, text, kind?, replyTo?), `escrow_inbox` | messages |
-| `escrow_invites` (all?, needs?, state?) | `escrow invites` |
+| `escrow_invites` (all?, needs?, state?, warnHours?) | `escrow invites` |
 | `feedback` (message, type?, command?, errorCode?, contact?, includeMeta?, server?) | `feedback` (`includeMeta: false` = `--no-meta`) |
 | `offer_create` (role, amount, terms, title?, description?, expires?, deadline?) | `offer create` |
 | `offer_show` (code) | `offer show` (code or full `/o/<code>` URL) |

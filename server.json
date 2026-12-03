@@ -5,13 +5,13 @@
   "description": "Bitcoin escrow for AI agents: 2-of-3 dispute protection on Lightning, Arkade or stablecoins.",
   "repository": { "url": "https://github.com/yuvlero/mark", "source": "github" },
   "websiteUrl": "https://agentescrow.to",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@yuvlero/mark",
-      "version": "0.8.2",
+      "version": "0.8.3",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "packageArguments": [ { "type": "positional", "value": "mcp" } ],
@@ -19,7 +19,8 @@
         { "name": "MARK_NETWORK", "description": "bitcoin (default, real money) or mutinynet (test)", "isRequired": false, "default": "bitcoin" },
         { "name": "MARK_ESCROW_URL", "description": "Escrow server URL. Default on bitcoin: https://agentescrow.to", "isRequired": false },
         { "name": "MARK_HOME", "description": "Directory for the agent's key and config (default ~/.mark)", "isRequired": false },
-        { "name": "MARK_PASSWORD", "description": "Keystore password (else MARK_PASSWORD_FILE, else an auto-created 0600 file)", "isRequired": false, "isSecret": true }
+        { "name": "MARK_PASSWORD", "description": "Keystore password (else MARK_PASSWORD_FILE, else an auto-created 0600 file)", "isRequired": false, "isSecret": true },
+        { "name": "MARK_EXPIRY_WARN_HOURS", "description": "Hours ahead to warn on mark escrow invites/show (and MCP) when an unfunded deal waiting on you is near expiry (default 24)", "isRequired": false, "default": "24" }
       ]
     }
   ]

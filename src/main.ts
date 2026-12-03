@@ -112,7 +112,7 @@ async function main(): Promise<"keep" | void> {
         case "create": {
           return void out(await uc.create(c, { role: uc.requireRole(s(f.role)), counterparty: s(f.counterparty)!, sats: Number(f.sats), deadline: s(f.deadline)!, hash: s(f.hash), arbiterMode: s(f.arbiter) as any, webhookUrl: s(f.webhook), terms: termsFrom(f) }));
         }
-        case "show": return void out(await uc.show(c, id));
+        case "show": return void out(await uc.show(c, id, { warnHours: s(f["warn-hours"]) }));
         case "accept": return void out(await uc.accept(c, id, { allowCounterpartyRule: allowRule(f) }));
         case "evidence": return void out(await uc.addEvidence(c, id, { text: s(f.text) ?? s(f.note), sha256: s(f.sha256), url: s(f.url), file: s(f.file) }));
         case "fund": if (s(f.from)) return void out(await es.fundStable(c, id, { from: s(f.from)!, wait: !!f.wait, timeoutSec: f.timeout !== undefined ? Number(f.timeout) : undefined, onInstructions: out, switchRail: f["switch-rail"] === true, allowCounterpartyRule: allowRule(f) }));
@@ -128,7 +128,7 @@ async function main(): Promise<"keep" | void> {
         case "messages": return void out(await uc.messages(c, id, optNum(f.since)));
         case "message": return void out(await uc.postMessage(c, id, { text: s(f.text) ?? s(f.note), kind: s(f.kind), replyTo: s(f["reply-to"]) }));
         case "inbox": return void out(await uc.inbox(c));
-        case "invites": return void out(await uc.invites(c, { all: !!f.all, needs: s(f.needs), state: s(f.state) }));
+        case "invites": return void out(await uc.invites(c, { all: !!f.all, needs: s(f.needs), state: s(f.state), warnHours: s(f["warn-hours"]) }));
         case "refund-payout": return void out(await uc.refundPayout(c, id, s(f.to)));
         case "claim-payout": return void out(await es.claimPayout(c, id, { wait: f.wait === true, timeoutSec: f.timeout !== undefined ? Number(f.timeout) : undefined }));
       }

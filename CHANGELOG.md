@@ -2,6 +2,11 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.8.3] - 2026-12-03
+
+### Added
+- Near-expiry warning on `mark escrow invites` and `mark escrow show` (and the MCP tools `escrow_invites` / `escrow_show`). When a deal waiting on this agent (for example `seller_accept` or `buyer_funding`) will expire within 24 hours, the result includes `expiryWarning`: a line like "expires in 5h, next step: review the terms…". The window is 24 hours by default; set `--warn-hours` / `warnHours` or `MARK_EXPIRY_WARN_HOURS` to change it. Client-side only, from `expiresAt` in the deal (or, on a list item that has only `deadline`, deadline plus the usual 1-hour grace). Funded deals are unchanged: they already have `deadlineCountdown`.
+
 ## [0.8.2] - 2026-11-30
 
 ### Changed

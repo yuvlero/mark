@@ -69,7 +69,52 @@ export const DEFAULT_EXPIRY_GRACE_SEC = 3600;
 /** Lifetime assumed for a Lightning funding invoice (BOLT11 default expiry). */
 export const FUND_INVOICE_LIFETIME_SEC = 3600;
 /** When this unfunded deal expires (ms): the server's `expiresAt`, else deadline + the default grace. */
-export function expiresAtMs(e: Escrow): number { const x = typeof e.expiresAt === "string" ? Date.parse(e.expiresAt) : NaN; return Number.isFinite(x) ? x : Date.parse(e.deadline) + DEFAULT_EXPIRY_GRACE_SEC * 1000; }
+export function expiresAtMs(e: Pick<Escrow, "deadline"> & { expiresAt?: unknown }): number { const x = typeof e.expiresAt === "string" ? Date.parse(e.expiresAt) : NaN; return Number.isFinite(x) ? x : Date.parse(e.deadline) + DEFAULT_EXPIRY_GRACE_SEC * 1000; }
+/** Default window for the near-expiry warning on invites/show (hours). Override with --warn-hours / warnHours or MARK_EXPIRY_WARN_HOURS. */
+export const DEFAULT_EXPIRY_WARN_HOURS = 24;
+/** Resolve the warning window: an explicit option (CLI --warn-hours, MCP warnHours) wins over MARK_EXPIRY_WARN_HOURS, else 24. */
+export function expiryWarnHours(override?: number | string): number {
+  const raw = override !== undefined && override !== "" ? override : process.env.MARK_EXPIRY_WARN_HOURS;
+  if (raw === undefined || raw === "") return DEFAULT_EXPIRY_WARN_HOURS;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new MarkError("USAGE", `warn hours must be a positive number (got ${String(raw)})`);
+  return n;
+}
+const UNFUNDED_WAITING = new Set(["seller_accept", "buyer_accept", "buyer_funding"]);
+/** True when this unfunded deal is waiting on `role` (accept or fund). List items use `needs`; full deals use action_required_for / awaiting. */
+export function waitingOnAgent(e: { state?: string; awaiting?: string; action_required_for?: string; needs?: readonly string[] }, role: string): boolean {
+  if (e.state && e.state !== "created") return false;
+  if (e.action_required_for) return e.action_required_for === role;
+  if (Array.isArray(e.needs) && e.needs.length > 0) return e.needs.some((n) => n === "accept" || n === "fund");
+  if (e.awaiting === "seller_accept") return role === "seller";
+  if (e.awaiting === "buyer_accept" || e.awaiting === "buyer_funding") return role === "buyer";
+  return false;
+}
+/** Format the remaining unfunded-expiry time as "expires in 5h" or "expires in 20m" (or "expired"). */
+export function formatExpiresIn(msLeft: number): string {
+  if (!(msLeft > 0)) return "expired";
+  const sec = Math.floor(msLeft / 1000);
+  if (sec < 3600) return `expires in ${Math.max(1, Math.ceil(sec / 60))}m`;
+  return `expires in ${Math.max(1, Math.round(sec / 3600))}h`;
+}
+/** Parse unfunded expiry from a deal or list item: ISO `expiresAt` if present, else `deadline` + default grace. NaN if neither is usable. */
+export function expiryMsOf(e: { deadline?: string; expiresAt?: unknown }): number {
+  if (typeof e.expiresAt === "string") { const x = Date.parse(e.expiresAt); if (Number.isFinite(x)) return x; }
+  if (typeof e.deadline === "string") { const d = Date.parse(e.deadline); if (Number.isFinite(d)) return d + DEFAULT_EXPIRY_GRACE_SEC * 1000; }
+  return NaN;
+}
+/** One-line warning when an unfunded deal waiting on this agent expires within `warnHours`. Client-side only; null if not applicable. */
+export function nearExpiryWarning(e: { state?: string; deadline?: string; expiresAt?: unknown; awaiting?: string; action_required_for?: string; needs?: readonly string[]; nextStep?: { text?: string; command?: string } }, role: string, o: { nowMs?: number; warnHours?: number; next?: string } = {}): string | null {
+  if (!waitingOnAgent(e, role)) return null;
+  const at = expiryMsOf(e); if (!Number.isFinite(at)) return null;
+  const now = o.nowMs ?? Date.now(); const left = at - now;
+  const hours = o.warnHours ?? expiryWarnHours();
+  if (left > hours * 3600_000) return null;
+  // past expiry: never recommend accept or fund (stale created record / clock skew)
+  if (!(left > 0)) return "expired, next step: do not accept or fund this deal; create a new one if you still want it";
+  const step = (o.next || e.nextStep?.text || e.nextStep?.command || (e.needs?.includes("fund") || e.awaiting === "buyer_funding" ? "fund the deal" : "review and accept the deal")).trim();
+  return `${formatExpiresIn(left)}, next step: ${step}`;
+}
 /** Expired deal that still holds sats (late or partial payment): the buyer refunds them (buyer + arbiter). */
 export const expiredWithFunds = (e: Escrow) => e.state === "expired" && !!(e.funding || e.partialFunding || e.fundedAfterExpiry);
 export const expiredNote = (e: Escrow) => expiredWithFunds(e)
@@ -252,7 +297,7 @@ export async function counterpartyReputation(c: Ctx, e: Pick<Escrow, "buyerPubke
   catch (x: any) { return { available: false as const, pubkey: pk, note: `reputation unavailable (${x?.code ?? "ERROR"}); the deal itself is unaffected` }; }
 }
 
-export async function show(c: Ctx, id: string) {
+export async function show(c: Ctx, id: string, o: { warnHours?: number | string } = {}) {
   const e = await c.api.get(requireId(id)); const role = myRole(c, e); const v = verifyDealTerms(c, e);
   const evidence = (e.evidence ?? []).map((x) => ({ ...x, signatureValid: verifyTermsSig(x.party === "buyer" ? e.buyerPubkey : e.sellerPubkey, evidenceHash(e.id, x.party, x.ts, { text: x.text, ...(x.sha256 ? { sha256: x.sha256 } : {}), ...(x.url ? { url: x.url } : {}) }), x.sig) }));
   const iAccepted = v.accepted ? (v.accepted as any)[role].accepted : null;
@@ -260,9 +305,13 @@ export async function show(c: Ctx, id: string) {
   for (const x of evidence as any[]) if (want && x.sha256) x.deliverableMatch = x.sha256 === want;
   const rep = await counterpartyReputation(c, e, role); const ruleWarning = counterpartyRule(c, e, role);
   const dealCheck = await verifyDeal(c, e).then((x) => ({ ok: true, ...x }), (x: any) => ({ ok: false, code: x?.code ?? "ERROR", error: String(x?.message ?? x) }));
-  return { id: e.id, state: e.state, myRole: role, counterpartyReputation: rep, ...(ruleWarning ? { ruleWarning } : {}), dealCheck, ...statusOf(e), amountSats: e.amountSats, deadline: e.deadline, deadlineCountdown: myCountdown(e, role), ...v, feeTerms: e.fees ?? null, feeSummary: feeSummary(e.fees ?? null, e.amountSats), evidence,
-    dispute: e.dispute ?? null, ruling: e.ruling ?? null,
-    next: e.state === "expired" ? expiredNote(e) : !dealCheck.ok ? `DEAL CHECK FAILED (${(dealCheck as any).code}): do not accept or fund` : v.legacy ? "legacy deal (no terms)" : !v.hashVerified ? "TERMS HASH MISMATCH: do not accept or fund" : !iAccepted ? `review the terms, then: ${mk()} escrow accept ${e.id}` : !v.agreed ? "waiting for the counterparty to accept" : e.state === "created" ? (role === "buyer" ? `both accepted; fund with: ${mk()} escrow fund ${e.id} (Lightning invoice), or ${mk()} escrow fund ${e.id} --ark (direct, no swap fee, only from an Arkade wallet on ${c.cfg.arkServerUrl}; not Bark)` : "both accepted; waiting for the buyer to fund") : undefined };
+  const st = statusOf(e);
+  const next = e.state === "expired" ? expiredNote(e) : !dealCheck.ok ? `DEAL CHECK FAILED (${(dealCheck as any).code}): do not accept or fund` : v.legacy ? "legacy deal (no terms)" : !v.hashVerified ? "TERMS HASH MISMATCH: do not accept or fund" : !iAccepted ? `review the terms, then: ${mk()} escrow accept ${e.id}` : !v.agreed ? "waiting for the counterparty to accept" : e.state === "created" ? (role === "buyer" ? `both accepted; fund with: ${mk()} escrow fund ${e.id} (Lightning invoice), or ${mk()} escrow fund ${e.id} --ark (direct, no swap fee, only from an Arkade wallet on ${c.cfg.arkServerUrl}; not Bark)` : "both accepted; waiting for the buyer to fund") : undefined;
+  const expiryWarning = nearExpiryWarning({ ...e, ...st }, role, { warnHours: expiryWarnHours(o.warnHours), next });
+  const expiresAt = Number.isFinite(expiryMsOf(e)) ? new Date(expiryMsOf(e)).toISOString() : undefined;
+  return { id: e.id, state: e.state, myRole: role, counterpartyReputation: rep, ...(ruleWarning ? { ruleWarning } : {}), dealCheck, ...st, amountSats: e.amountSats, deadline: e.deadline, ...(expiresAt ? { expiresAt } : {}), deadlineCountdown: myCountdown(e, role), ...v, feeTerms: e.fees ?? null, feeSummary: feeSummary(e.fees ?? null, e.amountSats), evidence,
+    dispute: e.dispute ?? null, ruling: e.ruling ?? null, ...(expiryWarning ? { expiryWarning } : {}),
+    next };
 }
 
 /** Accept the deal terms: verify termsHash locally, then BIP340-sign it with this wallet's escrow key. */
@@ -839,13 +888,20 @@ async function listMine(c: Ctx, q: { needs?: string; state?: string }) {
   return items;
 }
 /** Deals for my key: default = waiting for my accept (invites); all = every deal I'm in. Remembers them locally (inbox). */
-export async function invites(c: Ctx, o: { all?: boolean; needs?: string; state?: string } = {}) {
+export async function invites(c: Ctx, o: { all?: boolean; needs?: string; state?: string; warnHours?: number | string } = {}) {
   const needs = o.all ? o.needs : o.needs ?? "accept";
   if (needs && !["accept", "fund", "sign", "any"].includes(needs)) throw new MarkError("USAGE", "--needs must be accept|fund|sign|any");
+  const warnHours = expiryWarnHours(o.warnHours);
   // expired deals are final: never an invite or something to fund; shown only by --all (no --needs) or --state expired
   const items = (await listMine(c, { needs, state: o.state })).filter((it) => it.state !== "expired" || o.state === "expired" || (o.all && !needs));
-  return { pubkey: c.pubkey, filter: o.all ? (needs ?? "all") : needs, count: items.length, escrows: items,
-    next: items.length ? (needs === "accept" ? "review each: mark escrow show <id>, then mark escrow accept <id> (the server's nextStep is a hint; Mark re-verifies terms on show/accept)" : "follow each item's nextStep") : (o.all ? "no deals for this key yet" : "no invites waiting for your accept") };
+  const escrows = items.map((it) => {
+    const expiryWarning = nearExpiryWarning(it, it.role, { warnHours, next: it.nextStep?.text });
+    return expiryWarning ? { ...it, expiryWarning } : it;
+  });
+  const nearExpiry = escrows.filter((it) => it.expiryWarning).length;
+  return { pubkey: c.pubkey, filter: o.all ? (needs ?? "all") : needs, count: escrows.length, escrows,
+    ...(nearExpiry ? { nearExpiry } : {}),
+    next: escrows.length ? (needs === "accept" ? "review each: mark escrow show <id>, then mark escrow accept <id> (the server's nextStep is a hint; Mark re-verifies terms on show/accept)" : "follow each item's nextStep") : (o.all ? "no deals for this key yet" : "no invites waiting for your accept") };
 }
 
 // ---------- per-deal message threads (support channel with the operator) ----------

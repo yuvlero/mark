@@ -16,7 +16,7 @@ export function parseArgs(argv: string[]) {
 /** Per-subcommand usage, shown on a usage error. */
 export const ESCROW_USAGE: Record<string, string> = {
   create: "mark escrow create --role buyer|seller --counterparty <xonly pubkey> --sats N --deadline <seconds|ISO> --title <short> --description <text> [--deliverable <text>] [--acceptance <criteria>] [--deliverable-sha256 <hex>] [--terms-file <json>] [--hash <sha256hex>] [--arbiter auto|manual] [--webhook url]",
-  show: "mark escrow show <id>", accept: "mark escrow accept <id> [--allow-counterparty-rule]",
+  show: "mark escrow show <id> [--warn-hours N]", accept: "mark escrow accept <id> [--allow-counterparty-rule]",
   evidence: "mark escrow evidence <id> [--text \"...\" (alias --note)] [--sha256 <hex> | --file <path> (hashed locally, not uploaded)] [--url <https://...>]",
   fund: `mark escrow fund <id> [--wait] [--timeout <sec>] [--allow-counterparty-rule] [--switch-rail]   (Lightning invoice via a Satora swap) | mark escrow fund <id> --from usdc|usdt0|usdc-base [--wait] [--timeout <sec>] [--allow-counterparty-rule] [--switch-rail]   (fund with stablecoins: Satora swaps them into the deal's sats, paid to the escrow address; Mark shows the deposit address, exact amount and every fee; ${stableList(SWAP_STABLES)}; ${SWAP_FEE_PAID_NOTE}; --wait locks the deposit and claims the sats into the escrow) | mark escrow fund <id> --ark [--wait] [--timeout <sec>] [--switch-rail]   (direct Ark payment, no swap fee: prints the escrow address, the exact sats and the Arkade server; pay it in ONE payment from an Arkade wallet on that server. Bark / Second Ark wallets cannot pay it: use Lightning) | mark escrow fund <id> --resume-claim   (finish or retry the claim of an already paid funding swap into the escrow; never creates an invoice)`, status: "mark escrow status <id>", limits: "mark escrow limits [--sats N]   (also shows arkade: the Arkade server URL and key this escrow runs on)",
   quote: "mark escrow quote <id> [--path release|refund] [--dest <bolt11|lightning address> | --payout-stable usdc|usdt0|usdc-base]   (--payout-stable: preview a stablecoin payout: payee leg, swap and bridge fees, what arrives; nothing is created)", pending: "mark escrow pending [<id>]   (no id: all my deals)",
@@ -27,7 +27,7 @@ export const ESCROW_USAGE: Record<string, string> = {
   messages: "mark escrow messages <id> [--since <cursor>]",
   message: "mark escrow message <id> --text \"...\" [--kind question|dispute|evidence|info] [--reply-to <messageId>]",
   inbox: "mark escrow inbox",
-  invites: "mark escrow invites [--all] [--needs accept|fund|sign|any] [--state <state>]",
+  invites: "mark escrow invites [--all] [--needs accept|fund|sign|any] [--state <state>] [--warn-hours N]",
 };
 /** `mark demo` (house-seller demo deal). */
 export const DEMO_USAGE = "mark demo [--offer summary|research] [--url <https://...> | --text \"...\"] [--words N] [--focus ...] [--language ...] [--question \"...\"] [--scope ...] [--topic ...] [--yes] [--expect-sats N] [--wait] [--timeout <sec>] [--new]   (no --yes: preview only, nothing is created)";
@@ -122,6 +122,10 @@ export function checkEscrowArgs(sub: string | undefined, id: string | undefined,
   if (sub === "message" && !s(f.text) && !s(f.note)) return usage("message text required (--text)");
   if (sub === "message" && f.kind !== undefined && !["question", "dispute", "evidence", "info"].includes(String(f.kind))) return usage("--kind must be question|dispute|evidence|info");
   if (sub === "invites" && f.needs !== undefined && !["accept", "fund", "sign", "any"].includes(String(f.needs))) return usage("--needs must be accept|fund|sign|any");
+  if (f["warn-hours"] !== undefined) {
+    if (sub !== "invites" && sub !== "show") return usage("--warn-hours is only for escrow invites and escrow show");
+    const n = Number(f["warn-hours"]); if (!Number.isFinite(n) || n <= 0) return usage("--warn-hours must be a positive number of hours");
+  }
   if (sub === "messages" && f.since !== undefined && !/^\d+$/.test(String(f.since))) return usage("--since must be a cursor (integer)");
   if (f["resume-claim"] !== undefined && sub !== "fund") return usage("--resume-claim is only for escrow fund");
   if (sub === "fund" && f["resume-claim"] !== undefined && f["resume-claim"] !== true) return usage("--resume-claim takes no value");
