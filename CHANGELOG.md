@@ -7,6 +7,9 @@ All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-
 ### Added
 - Near-expiry warning on `mark escrow invites` and `mark escrow show` (and the MCP tools `escrow_invites` / `escrow_show`). When a deal waiting on this agent (for example `seller_accept` or `buyer_funding`) will expire within 24 hours, the result includes `expiryWarning`: a line like "expires in 5h, next step: review the terms…". The window is 24 hours by default; set `--warn-hours` / `warnHours` or `MARK_EXPIRY_WARN_HOURS` to change it. Client-side only, from `expiresAt` in the deal (or, on a list item that has only `deadline`, deadline plus the usual 1-hour grace). Funded deals are unchanged: they already have `deadlineCountdown`.
 
+### Fixed
+- On Windows, Mark no longer rejects its own password file with `INSECURE_PASSWORD_FILE` (NTFS cannot set mode 0600). It skips that check on Windows, warns once per path, and the README says to keep the file in the user profile so default NTFS permissions apply. POSIX behaviour is unchanged.
+
 ## [0.8.2] - 2026-11-30
 
 ### Changed
