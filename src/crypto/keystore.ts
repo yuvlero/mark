@@ -30,18 +30,39 @@ export function decryptWith(key: Buffer, blob: { iv: string; tag: string; ct: st
   return Buffer.concat([d.update(Buffer.from(blob.ct, "base64")), d.final()]).toString("utf8");
 }
 
-/** Password: MARK_PASSWORD env, else MARK_PASSWORD_FILE, else <dir>/password (0600). */
-export function resolvePassword(dir: string, createIfMissing: boolean, envName = "MARK_PASSWORD"): string {
+/** Password: MARK_PASSWORD env, else MARK_PASSWORD_FILE, else <dir>/password (0600 on POSIX). */
+let windowsPasswordPermsWarned = false;
+/** Tests only: allow a later Windows read to emit the one-time ACL hint again. */
+export function resetWindowsPasswordPermsWarning(): void { windowsPasswordPermsWarned = false; }
+
+/**
+ * On Windows, NTFS does not implement POSIX permission bits: fs.stat typically reports
+ * 0o666 (writable) or 0o444 (read-only), so a 0600 check would always fail, including
+ * for a file Mark just created. Skip the group/other check there (bits are meaningless)
+ * and warn once to keep the file in the user profile with default ACLs. POSIX unchanged.
+ */
+function assertPasswordFilePerms(file: string, mode: number, platform: NodeJS.Platform): void {
+  if (platform === "win32") {
+    if (!windowsPasswordPermsWarned) {
+      windowsPasswordPermsWarned = true;
+      process.stderr.write(`mark: Windows does not support POSIX file modes, so the 0600 password-file check is skipped for ${file}. Keep that file in your user profile so default NTFS ACLs restrict it to your account.\n`);
+    }
+    return;
+  }
+  if ((mode & 0o077) !== 0) throw new MarkError("INSECURE_PASSWORD_FILE", `password file ${file} must be mode 0600`);
+}
+
+export function resolvePassword(dir: string, createIfMissing: boolean, envName = "MARK_PASSWORD", platform: NodeJS.Platform = process.platform): string {
   if (process.env[envName]) return process.env[envName]!;
   const f = process.env[envName + "_FILE"] || path.join(dir, "password");
   if (fs.existsSync(f)) {
     const st = fs.statSync(f);
-    if ((st.mode & 0o077) !== 0) throw new MarkError("INSECURE_PASSWORD_FILE", `password file ${f} must be mode 0600`);
+    assertPasswordFilePerms(f, st.mode, platform);
     return fs.readFileSync(f, "utf8").trim();
   }
   if (!createIfMissing) throw new MarkError("LOCKED", `no password: set ${envName} or ${envName}_FILE`);
   const pw = crypto.randomBytes(32).toString("base64url");
-  if (!writeExclusive(f, pw + "\n")) return resolvePassword(dir, false, envName); // lost a race: use the winner's password
+  if (!writeExclusive(f, pw + "\n")) return resolvePassword(dir, false, envName, platform); // lost a race: use the winner's password
   return pw;
 }
 

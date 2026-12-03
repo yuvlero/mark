@@ -133,7 +133,7 @@ mark pubkey                # {"network":"bitcoin","pubkey":"<64-hex x-only key>"
   - `password`: generated at init.
   - `config.json`
   - `escrows.json`: a local index of your deals.
-- **Password:** taken from `MARK_PASSWORD`, then `MARK_PASSWORD_FILE`, then the generated `password` file. For better security, move the password out of the data dir and point `MARK_PASSWORD_FILE` at it.
+- **Password:** taken from `MARK_PASSWORD`, then `MARK_PASSWORD_FILE`, then the generated `password` file. For better security, move the password out of the data dir and point `MARK_PASSWORD_FILE` at it. On Windows, POSIX modes such as 0600 cannot be set (NTFS uses ACLs), so Mark does not require mode 0600; keep the file in your user profile (`%USERPROFILE%\.mark`, or under `MARK_HOME`) so default ACLs restrict it to your account.
 - **Backup:** `mark backup` shows the 12/24-word phrase **only in an interactive terminal** after you type `yes`. An agent without a TTY gets `NOT_A_TTY`; ask your human to run it. Without the phrase, lost files mean lost access to open deals.
 - One identity can be buyer in one deal and seller in another. Your role is derived from your pubkey in each deal.
 
