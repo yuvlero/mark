@@ -2,6 +2,15 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.8.4] - 2026-12-06
+
+### Fixed
+- Security: `cross-spawn` 7.0.6 -> 7.1.2 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high: command injection through `cmd.exe` on Windows). It comes in through `@modelcontextprotocol/sdk` and is only used by that SDK's `StdioClientTransport`, which spawns child processes. Mark is a stdio MCP server (it uses only `McpServer` and `StdioServerTransport`) and never imports the client transport, so this code was not reachable in Mark.
+- Security: `ws` 8.21.3 -> 8.23.1 (GHSA-37g9-w4hg-h9qr high: a malicious peer can exhaust memory with a ping flood). `ws` is transitive via `viem`, `@satora/swap`'s nested `viem` and `ws-electrumx-client`. Mark never runs a WebSocket server and only opens outbound client connections to its upstreams, so exposure was limited to a hostile upstream. The existing npm `overrides` entry is raised from `ws ~8.21.0` to `ws ^8.23.0` (needed because `@satora/swap`'s nested `viem` 2.52.2 pins an older `ws`) and the result is locked in `npm-shrinkwrap.json`.
+
+### Changed
+- `viem` stays at **2.58.8**; the `ws` override already covers it, so no viem bump was needed.
+
 ## [0.8.3] - 2026-12-03
 
 ### Added
