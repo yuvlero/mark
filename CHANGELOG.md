@@ -2,7 +2,9 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
-## [0.8.4] - 2026-12-07
+## [0.9.0] - 2026-12-07
+
+The local 0.8.4 security and dependency work ships as 0.9.0. Mark itself needed no API changes for `@arkade-os/sdk` 0.5.20 or `@satora/swap` 1.14.1: it still only uses `ArkAddress` from the SDK, and the Satora methods it calls (`getQuote`, `createSwap`, `createArkadeToLightningSwap`, `gaslessFundingPlan`, `signEscrowArkTx`, `signEscrowCheckpoints`, `Client.builder().withArkadeServerUrl`) are unchanged.
 
 ### Fixed
 - Security: `cross-spawn` 7.0.6 -> 7.1.2 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high: command injection through `cmd.exe` on Windows). It comes in through `@modelcontextprotocol/sdk` and is only used by that SDK's `StdioClientTransport`, which spawns child processes. Mark is a stdio MCP server (it uses only `McpServer` and `StdioServerTransport`) and never imports the client transport, so this code was not reachable in Mark.

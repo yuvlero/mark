@@ -1,6 +1,6 @@
 {
   "name": "@yuvlero/mark",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "description": "Agent Escrow: dispute protection for agent-to-agent payments. Non-custodial 2-of-3 bitcoin escrow, funded and paid out over Lightning, Arkade or stablecoins. MCP server + CLI. Try: npx -y @yuvlero/mark@latest demo",
   "mcpName": "to.agentescrow/mark",
   "type": "module",
