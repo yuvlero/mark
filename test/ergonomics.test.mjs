@@ -8,7 +8,7 @@ import { checkEscrowArgs } from "../dist/src/cliArgs.js";
 import { feePreview } from "../dist/src/core/fees.js";
 import { normalizeTerms, termsDocument, termsHash } from "../dist/src/core/terms.js";
 import { parseArgs } from "../dist/src/cliArgs.js";
-import { tmpHome, mockFetch, arkAddr } from "./mockApi.mjs";
+import { tmpHome, mockFetch, arkAddr, payoutArk, psbtPaying } from "./mockApi.mjs";
 import { makeInvoice } from "./helpers.mjs";
 
 const URL_ = "https://escrow.test"; const FEE = arkAddr(9);
@@ -80,4 +80,78 @@ test("server error details are kept (AMOUNT_MISMATCH range + recommended)", asyn
   const det = { minInvoiceSats: 4220, maxInvoiceSats: 4307, recommendedInvoiceSats: 4305 };
   const { c } = await ctx({ "GET /escrows/e1/quote": async () => [400, { error: "invoice requests 4326 sats", code: "AMOUNT_MISMATCH", details: det }] });
   await assert.rejects(uc.quote(c, "e1", "release", "x@y.z"), (e) => e.code === "AMOUNT_MISMATCH" && e.details.recommendedInvoiceSats === 4305);
+});
+
+test("buyer approve with a payout and no kind is KIND_REQUIRED (does not propose a refund)", async () => {
+  const dest = arkAddr(3);
+  const funded = (c) => ({ id: "e1", state: "funded", amountSats: 4946, funding: { outpoint: "x:0", amount: 4946 }, buyerPubkey: c.pubkey, sellerPubkey: other.p, arbiterPubkey: "22".repeat(32), proposals: [], fees: T2 });
+  let proposed = 0;
+  const { c, f } = await ctx({
+    "GET /escrows/e1": async () => [200, funded(c)],
+    "POST /escrows/e1/proposals": async () => { proposed++; return [201, { escrow: funded(c), proposal: { id: "p1" } }]; },
+  });
+  await assert.rejects(uc.approve(c, "e1", { payoutArk: dest }), (e) => e.code === "KIND_REQUIRED" && /refund to the buyer/i.test(e.message) && /--kind refund/.test(e.message) && /no payout/.test(e.message));
+  await assert.rejects(uc.approve(c, "e1", { payoutLnaddr: "you@wallet.example" }), (e) => e.code === "KIND_REQUIRED");
+  await assert.rejects(uc.approve(c, "e1", { payoutInvoice: "lnbc1" }), (e) => e.code === "KIND_REQUIRED");
+  await assert.rejects(uc.approve(c, "e1", { payoutStable: "usdc", payoutAddress: "0x" + "11".repeat(20) }), (e) => e.code === "KIND_REQUIRED");
+  assert.equal(proposed, 0);
+  assert.ok(f.calls.every((x) => x.key.startsWith("GET ")), "must not POST a proposal when kind is missing");
+});
+
+test("buyer refund with explicit kind or escrow refund proposes kind refund", async () => {
+  const dest = payoutArk(3);
+  const funded = (buyer, seller) => ({ id: "e1", state: "funded", amountSats: 4946, funding: { outpoint: "x:0", amount: 4946 }, buyerPubkey: buyer, sellerPubkey: seller, arbiterPubkey: "22".repeat(32), proposals: [], fees: T2, deadline: new Date(Date.now() + 3600e3).toISOString() });
+  const run = async (call) => {
+    let posted, c0;
+    const { c } = await ctx({
+      "GET /escrows/e1": async () => [200, funded(c0.pubkey, other.p)],
+      "POST /escrows/e1/proposals": async (b) => { posted = b; return [201, { escrow: funded(c0.pubkey, other.p), proposal: { id: "p1" } }]; },
+      "GET /escrows/e1/proposals/p1": async () => [200, { id: "p1", kind: "refund", dest, signers: ["buyer", "arbiter"], sigs: [], arkTx: psbtPaying(arkAddr(8), 4616), checkpoints: [] }],
+    });
+    c0 = c;
+    assert.equal(await code(call(c)), "UNSAFE_TX"); // bogus tx after propose; the body is what we check
+    assert.equal(posted.kind, "refund");
+    assert.deepEqual(posted.payout, { type: "ark", address: dest });
+  };
+  await run((c) => uc.approve(c, "e1", { kind: "refund", payoutArk: dest }));
+  await run((c) => uc.refund(c, "e1", { payoutArk: dest }));
+});
+
+test("seller approve with a payout and no kind proposes release", async () => {
+  const dest = payoutArk(3);
+  let posted, c0;
+  const deal = () => ({ id: "e1", state: "funded", amountSats: 4946, funding: { outpoint: "x:0", amount: 4946 }, buyerPubkey: other.p, sellerPubkey: c0.pubkey, arbiterPubkey: "22".repeat(32), proposals: [], fees: T2, deadline: new Date(Date.now() + 3600e3).toISOString() });
+  const { c } = await ctx({
+    "GET /escrows/e1": async () => [200, deal()],
+    "POST /escrows/e1/proposals": async (b) => { posted = b; return [201, { escrow: deal(), proposal: { id: "p1" } }]; },
+    "GET /escrows/e1/proposals/p1": async () => [200, { id: "p1", kind: "release", dest, signers: ["buyer", "seller"], sigs: [], arkTx: psbtPaying(arkAddr(8), 4616), checkpoints: [] }],
+  });
+  c0 = c;
+  assert.equal(await code(uc.approve(c, "e1", { payoutArk: dest })), "UNSAFE_TX");
+  assert.equal(posted.kind, "release");
+  assert.deepEqual(posted.payout, { type: "ark", address: dest });
+});
+
+test("buyer approve with a payout and explicit kind release is NOTHING_TO_SIGN, no proposal", async () => {
+  const dest = payoutArk(3);
+  let proposed = 0;
+  const { c, f } = await ctx({
+    "GET /escrows/e1": async () => [200, { id: "e1", state: "funded", amountSats: 4946, funding: { outpoint: "x:0", amount: 4946 }, buyerPubkey: c.pubkey, sellerPubkey: other.p, arbiterPubkey: "22".repeat(32), proposals: [], fees: T2 }],
+    "POST /escrows/e1/proposals": async () => { proposed += 1; return [201, { proposal: { id: "p1" } }]; },
+  });
+  assert.equal(await code(uc.approve(c, "e1", { kind: "release", payoutArk: dest })), "NOTHING_TO_SIGN");
+  assert.equal(proposed, 0);
+  assert.ok(f.calls.every((x) => x.key.startsWith("GET ")), "must not POST a proposal for buyer --kind release");
+});
+
+test("CLI leaves approve --kind unset unless passed; refund injects kind in usecases, not argv", () => {
+  const dest = payoutArk(3);
+  const omitted = parseArgs(["escrow", "approve", "e1", "--payout-ark", dest]);
+  assert.equal(omitted.f.kind, undefined);
+  assert.equal(omitted.f["payout-ark"], dest);
+  const explicit = parseArgs(["escrow", "approve", "e1", "--payout-ark", dest, "--kind", "refund"]);
+  assert.equal(explicit.f.kind, "refund");
+  const refund = parseArgs(["escrow", "refund", "e1", "--payout-ark", dest]);
+  assert.equal(refund.pos[1], "refund");
+  assert.equal(refund.f.kind, undefined);
 });

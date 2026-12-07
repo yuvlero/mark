@@ -110,13 +110,14 @@ test("approve with no payout and nothing pending -> NOTHING_TO_SIGN (never asks 
   let c0; const { c } = await ctx({ "GET /escrows/e1": async () => [200, escrow(c0)] }); c0 = c;
   assert.equal(await code(uc.approve(c, "e1", { kind: "release" })), "NOTHING_TO_SIGN");
   assert.equal(await code(uc.approve(c, "e1")), "NOTHING_TO_SIGN"); // buyer with no payout: co-sign only, never falls into refund-propose
-  assert.equal(await code(uc.approve(c, "e1", { payoutArk: "notanaddr" })), "BAD_DEST");
+  assert.equal(await code(uc.approve(c, "e1", { payoutArk: "notanaddr" })), "KIND_REQUIRED"); // buyer + payout, no kind: do not silently refund
+  assert.equal(await code(uc.approve(c, "e1", { kind: "refund", payoutArk: "notanaddr" })), "BAD_DEST");
 });
 
 test("approve with payout-invoice validates against quote before any swap (AMOUNT_MISMATCH)", async () => {
   let c0; const { makeInvoice } = await import("./helpers.mjs");
   const { c } = await ctx({ "GET /escrows/e1": async () => [200, escrow(c0)], "GET /escrows/e1/quote": async () => [200, { lightning: { invoiceSats: 1195 } }] }); c0 = c;
-  assert.equal(await code(uc.approve(c, "e1", { payoutInvoice: makeInvoice({ sats: 1200, network: "mutinynet" }) })), "AMOUNT_MISMATCH");
+  assert.equal(await code(uc.approve(c, "e1", { kind: "refund", payoutInvoice: makeInvoice({ sats: 1200, network: "mutinynet" }) })), "AMOUNT_MISMATCH");
 });
 
 test("propose with ark payout sends BIP340 auth over the contract message", async () => {

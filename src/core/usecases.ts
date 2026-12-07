@@ -758,6 +758,12 @@ export async function approve(c: Ctx, id: string, o: ApproveOpts = {}) {
     const why = open.length ? `open proposal(s) ${open.map((p) => `${p.kind}:${p.id} signed by [${p.sigs.join(",")}]`).join("; ")} need nothing from me (${role})` : "there is no pending proposal yet";
     throw new MarkError("NOTHING_TO_SIGN", `nothing to sign: ${why}. A co-signer needs no payout. To PROPOSE as payee (seller->release, buyer->refund), pass exactly one of --payout-invoice | --payout-lnaddr | --payout-ark | --payout-stable (with --payout-address).`, { state: e.state, role });
   }
+  // A buyer who passes a payout and no explicit kind used to default to refund, which
+  // felt like "approve the work" and could send funds to a pasted address as a refund.
+  // Seller + payout with no kind still defaults to release.
+  if (role === "buyer" && !o.kind) {
+    throw new MarkError("KIND_REQUIRED", `a payout from the buyer means a refund to the buyer, not a release to the seller. To release, the seller runs ${mk()} escrow approve ${id} with their payout (--payout-invoice, --payout-lnaddr, --payout-ark, or --payout-stable); then you co-sign with ${mk()} escrow approve ${id} (no payout). To really refund, pass --kind refund (or ${mk()} escrow refund ${id} with a payout).`);
+  }
   const kind = requireKind(o.kind, role === "seller" ? "release" : "refund");
   if (role !== payeeOf(kind)) throw new MarkError("NOTHING_TO_SIGN", `no pending ${kind} proposal for me to sign; the ${payeeOf(kind)} must propose it with a payout`);
   if (!["funded", "disputed", "releasing", "refunding"].includes(e.state) && !(kind === "refund" && expiredWithFunds(e))) throw new MarkError("BAD_STATE", e.state === "expired" ? (expiredWithFunds(e) ? "expired deal: only a refund to the buyer is possible" : "expired deal: nothing was funded, nothing to pay out") : `escrow is ${e.state}`);

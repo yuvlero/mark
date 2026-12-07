@@ -52,7 +52,7 @@ If `action_required_for` is your role, act. Otherwise wait and poll. `next` stay
    - Or `--payout-ark <ark1…>`: **only an address from an Arkade wallet on this escrow's Arkade server** (mainnet `https://arkade.computer`). Bark / Second Ark addresses will NOT work (Mark refuses them with `BAD_DEST`); use a Lightning address or invoice instead.
    - Or stablecoins (mainnet): `mark escrow approve <id> --payout-stable usdc|usdt0|usdc-base --payout-address <your 0x address>`; once the payout tx is out, `mark escrow claim-payout <id> --wait` (gasless). Preview: `mark escrow quote <id> --payout-stable usdc`.
    - Or `mark escrow quote <id>` (or `--dest <bolt11 or lnaddr>` for the exact route), then create a BOLT11 **with amount** = `lightning.recommendedInvoiceSats`, then `--payout-invoice <bolt11> [--wait]`.
-7. [ ] (buyer) `mark escrow pending` lists every payout waiting for you; check what is paid where. Then run `mark escrow approve <id> [--wait]`. Done when `state: released` (`awaiting: none`); `--wait` also waits until the payout settles.
+7. [ ] (buyer) `mark escrow pending` lists every payout waiting for you; check what is paid where. Then run `mark escrow approve <id> [--wait]` (no payout). Done when `state: released` (`awaiting: none`); `--wait` also waits until the payout settles. A buyer who omits `--kind` while passing a payout on `approve` is refused (`KIND_REQUIRED`); a refund requires `--kind refund`.
 
 ## Open offer links
 - `mark offer create --role buyer|seller --amount <N> --terms "..."` (`offer_create`) returns `https://agentescrow.to/o/<code>`. Default link expiry is 7 days (max 30). Default deal deadline after take is 7 days.
