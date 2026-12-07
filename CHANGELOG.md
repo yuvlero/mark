@@ -2,14 +2,17 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
-## [0.8.4] - 2026-12-06
+## [0.8.4] - 2026-12-07
 
 ### Fixed
 - Security: `cross-spawn` 7.0.6 -> 7.1.2 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high: command injection through `cmd.exe` on Windows). It comes in through `@modelcontextprotocol/sdk` and is only used by that SDK's `StdioClientTransport`, which spawns child processes. Mark is a stdio MCP server (it uses only `McpServer` and `StdioServerTransport`) and never imports the client transport, so this code was not reachable in Mark.
 - Security: `ws` 8.21.3 -> 8.23.1 (GHSA-37g9-w4hg-h9qr high: a malicious peer can exhaust memory with a ping flood). `ws` is transitive via `viem`, `@satora/swap`'s nested `viem` and `ws-electrumx-client`. Mark never runs a WebSocket server and only opens outbound client connections to its upstreams, so exposure was limited to a hostile upstream. The existing npm `overrides` entry is raised from `ws ~8.21.0` to `ws ^8.23.0` (needed because `@satora/swap`'s nested `viem` 2.52.2 pins an older `ws`) and the result is locked in `npm-shrinkwrap.json`.
 
 ### Changed
-- `viem` stays at **2.58.8**; the `ws` override already covers it, so no viem bump was needed.
+- Dependencies: `@arkade-os/sdk` ^0.5.20 (was 0.5.15). 0.5.16–0.5.20 rename `arkServer` to `operatorUrl` and related "server" terms to "operator", add Executor and unified-HTLC work, and raise the SDK's `ws` override (Mark already forces `ws` ^8.23.0). Mark still only uses `ArkAddress`, whose decode/encode/`pkScript` API is unchanged. The new Executor and HTLC features are unused.
+- `@satora/swap` ^1.14.1 (was 1.13.0), pinned by `npm-shrinkwrap.json`. Escrow signing typings (`signEscrowArkTx` / `signEscrowCheckpoints`) are unchanged. `getQuote` / `createSwap` / `gaslessFundingPlan` / `createArkadeToLightningSwap` that Mark calls are still present. The package still depends on `@arkade-os/sdk` ^0.5.5 and still pins its own nested `viem` 2.52.2; Mark does not override it. Optional `better-sqlite3` is unchanged (Mark never loads it).
+- `viem` is **2.58.10** (was 2.58.8, exact pin). 2.58.10 tightens transaction parsing (access lists, non-canonical RLP integers, EIP-7702 `to` / `s` checks) and lists `ws` 8.23.1, which Mark already forces through `overrides`. Mark uses viem only for the recovery-sweep signer; those parser fixes are unused.
+- `@noble/hashes` ^2.5.0 (was 2.4.0): speed-ups and minor issue fixes (nothing high-severity advertised). SHA-256 / SHA-512 outputs that Mark relies on are unchanged. `@noble/curves` ^2.5.0 (was 2.4.0): P-256/P-384/P-521 speed-ups, plus Poseidon, BLS and Ed25519ctx behavior changes Mark does not use (we sign with secp256k1). Types now need TypeScript 5.7+; Mark already compiles with 5.9.3. `@scure/*` and `@arkade-os/sdk` still nest their own 2.4.0 copies where they pin that minor.
 
 ## [0.8.3] - 2026-12-03
 

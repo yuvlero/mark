@@ -59,17 +59,17 @@
   "license": "MIT",
   "author": "",
   "dependencies": {
-    "@arkade-os/sdk": "^0.5.15",
+    "@arkade-os/sdk": "^0.5.20",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@noble/curves": "^2.4.0",
-    "@noble/hashes": "^2.4.0",
-    "@satora/swap": "^1.13.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@satora/swap": "^1.14.1",
     "@scure/base": "^2.4.0",
     "@scure/bip32": "^2.4.0",
     "@scure/bip39": "^2.4.0",
     "@scure/btc-signer": "^2.4.1",
     "light-bolt11-decoder": "^3.2.0",
-    "viem": "2.58.8",
+    "viem": "2.58.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {
