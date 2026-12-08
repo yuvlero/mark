@@ -2,11 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Client, getUsdPrices, TOKEN_MESSENGER_V2 } from "@satora/swap";
-import type { SwapProvider, SwapInfo, ClaimResult, StableSwapCreated, StableSwapInfo, ReverseQuoteInput, ReverseCreateInput, ReverseSwapCreated, ReverseSwapInfo, FundResult, ReversePin, RailQuoteInput, RailCreateInput, RailSwapCreated, RailSwapInfo } from "./provider.js";
+import type { SwapFeeLines, SwapProvider, SwapInfo, ClaimResult, StableSwapCreated, StableSwapInfo, ReverseQuoteInput, ReverseCreateInput, ReverseSwapCreated, ReverseSwapInfo, FundResult, ReversePin, RailQuoteInput, RailCreateInput, RailSwapCreated, RailSwapInfo } from "./provider.js";
 import { validPin, pinMismatch } from "./reversePin.js";
 import { isReverseDir } from "./states.js";
 import { arbitrumReader, baseReader, viemSigner, gasNeedWei, transferData, BASE_CHAIN_ID, type EvmReader } from "./evm.js";
-import { SWAP_REFERRAL_ID, SWAP_SOURCES, SWAP_TARGETS, SWEEP_TX, checkMarkupBps, sameHex, stableOfReverse, type SatoraQuote, type SwapSource, type SwapTarget } from "./stable.js";
+import { SWAP_REFERRAL_ID, SWAP_MARKUP_BPS, SWAP_SOURCES, SWAP_TARGETS, SWEEP_TX, checkMarkupBps, sameHex, stableOfReverse, type SatoraQuote, type SwapSource, type SwapTarget } from "./stable.js";
 import { encryptWith, decryptWith } from "../crypto/keystore.js";
 import { MarkError } from "../errors.js";
 import { decodeInvoice } from "../lightning/invoice.js";
@@ -92,6 +92,18 @@ const burnOf = (st: any): string | undefined => { const b = st?.cctpBurnTxid; re
 /** The lock transaction the swap library recorded for a swap it funded, if any. */
 const fundTxOf = (st: any): string | undefined => typeof st?.evmFundTxid === "string" && st.evmFundTxid ? st.evmFundTxid : undefined;
 
+
+/** Fee lines for an escrow Lightning swap, split like `mark swap` quotes: Satora's protocol fee includes our markup. */
+export function escrowSwapFeeLines(res: any, markupBaseSats: number): SwapFeeLines | undefined {
+  const pay = Number(res.source_amount), receive = Number(res.target_amount);
+  const protocol = Number(res.fee_sats ?? res.protocol_fee_sats ?? res.protocol_fee);
+  const network = Number(res.network_fee_sats ?? res.network_fee ?? 0);
+  if (![pay, receive, protocol, network].every((n) => Number.isFinite(n) && n >= 0) || !Number.isInteger(markupBaseSats) || markupBaseSats <= 0) return undefined;
+  const markupSats = Math.round((markupBaseSats * SWAP_MARKUP_BPS) / 10000);
+  const satoraFeeSats = Math.max(0, protocol - markupSats);
+  return { paySats: pay, receiveSats: receive, protocolFeeSats: protocol, satoraFeeSats, agentEscrowMarkupSats: markupSats, agentEscrowMarkupBps: SWAP_MARKUP_BPS, networkFeeSats: network, totalFeeSats: satoraFeeSats + markupSats + network };
+}
+
 export class SatoraProvider implements SwapProvider {
   readonly name = "satora";
   /** dir: where the funding-attempt record lives (none: in memory only, tests). */
@@ -143,18 +155,27 @@ export class SatoraProvider implements SwapProvider {
   }
 
   async createReceive(amountSats: number, arkAddress: string) {
-    const r: any = await this.c.createLightningToArkadeSwap({ targetAddress: arkAddress, targetAmountSats: amountSats });
+    // Escrow Lightning funding: same referral ID and markup (extraFees) as `mark swap` Lightning → Arkade.
+    const extraFees = checkMarkupBps(SWAP_MARKUP_BPS);
+    const r: any = await this.c.createLightningToArkadeSwap({ targetAddress: arkAddress, targetAmountSats: amountSats, referralCode: SWAP_REFERRAL_ID, extraFees });
     const res = r.response;
-    return { id: res.id, invoice: res.bolt11_invoice, amountSats: Number(res.target_amount ?? amountSats), status: res.status };
+    // Markup is a share of the sats paid over Lightning (source), the same base `mark swap` uses for Lightning → Arkade.
+    const fees = escrowSwapFeeLines(res, Number(res.source_amount) || amountSats);
+    return { id: res.id, invoice: res.bolt11_invoice, amountSats: Number(res.target_amount ?? amountSats), status: res.status, ...(fees ? { fees } : {}) };
   }
 
   async createPay(target: string, amountSats?: number, o: { exactSource?: boolean } = {}) {
     const isAddr = target.includes("@");
     const opts: any = isAddr ? (o.exactSource ? { lightningAddress: target, sourceAmountSats: amountSats } : { lightningAddress: target, targetAmountSats: amountSats }) : { lightningInvoice: target };
     if (isAddr && !amountSats) throw new MarkError("BAD_REQUEST", "--sats required for lightning address");
+    // Escrow Lightning payout: same referral ID and markup (extraFees) as `mark swap` Arkade → Lightning.
+    opts.referralCode = SWAP_REFERRAL_ID;
+    opts.extraFees = checkMarkupBps(SWAP_MARKUP_BPS);
     const r: any = await this.c.createArkadeToLightningSwap(opts);
     const res = r.response;
-    return { id: res.id, fundAddress: res.arkade_vhtlc_address, fundAmountSats: Number(res.source_amount), status: res.status, invoiceAmountSats: Number(res.target_amount ?? 0) || undefined };
+    // Markup is a share of the Arkade source locked into the swap.
+    const fees = escrowSwapFeeLines(res, Number(res.source_amount) || amountSats || 0);
+    return { id: res.id, fundAddress: res.arkade_vhtlc_address, fundAmountSats: Number(res.source_amount), status: res.status, invoiceAmountSats: Number(res.target_amount ?? 0) || undefined, ...(fees ? { fees } : {}) };
   }
 
   async get(id: string): Promise<SwapInfo> {

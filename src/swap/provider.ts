@@ -1,7 +1,9 @@
 import type { SatoraQuote, SwapRail, SwapSource, SwapStable, SwapTarget } from "./stable.js";
 /** Provider-agnostic swap interface. Selected by config.swapProvider.type. */
-export interface ReceiveSwap { id: string; invoice: string; amountSats: number; status: string }
-export interface PaySwap { id: string; fundAddress: string; fundAmountSats: number; status: string; invoiceAmountSats?: number }
+/** fees: split of the Lightning → Arkade funding swap (Satora protocol fee, Agent Escrow markup, network). Present when Satora reported the amounts. */
+export interface SwapFeeLines { paySats: number; receiveSats: number; protocolFeeSats: number; satoraFeeSats: number; agentEscrowMarkupSats: number; agentEscrowMarkupBps: number; networkFeeSats: number; totalFeeSats: number }
+export interface ReceiveSwap { id: string; invoice: string; amountSats: number; status: string; fees?: SwapFeeLines }
+export interface PaySwap { id: string; fundAddress: string; fundAmountSats: number; status: string; invoiceAmountSats?: number; fees?: SwapFeeLines }
 /** invoice: the swap's BOLT11 (Lightning -> Arkade swaps), so an unpaid funding invoice can be shown again. */
 export interface SwapInfo { id: string; direction: "ln_to_ark" | "ark_to_ln" | "other"; status: string; invoice?: string; raw?: unknown }
 /** detail: the underlying error when the library's own message is generic (e.g. "All VTXOs have already been spent."). */

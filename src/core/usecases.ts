@@ -525,7 +525,7 @@ export async function fund(c: Ctx, id: string, o: FundOpts = {}) {
   const left = Math.floor((expiresAtMs(e) - Date.now()) / 1000);
   if (!l.fundSwap && left < FUND_INVOICE_LIFETIME_SEC) throw new MarkError("DEADLINE_TOO_CLOSE", `refusing to fund: the deal expires in ${Math.max(0, left)} s (deadline ${e.deadline} + grace), less than a funding invoice's lifetime (${FUND_INVOICE_LIFETIME_SEC} s). A late payment would land on an expired deal and need a refund. Create a new deal with a later deadline.`, { deadline: e.deadline, expiresAt: new Date(expiresAtMs(e)).toISOString(), secondsLeft: Math.max(0, left), invoiceLifetimeSec: FUND_INVOICE_LIFETIME_SEC });
   const s = await c.swaps();
-  let swapId = l.fundSwap, invoice: string | undefined, swapStatus: string | undefined; let newSwap = !swapId;
+  let swapId = l.fundSwap, invoice: string | undefined, swapStatus: string | undefined; let newSwap = !swapId; let fundFees: import("../swap/provider.js").SwapFeeLines | undefined;
   if (!swapId) {
     // one funding swap per deal: a concurrent call (MCP, or a second process on this Mark home) waits and reuses it
     await withFundLock(c, id, async () => {
@@ -534,7 +534,7 @@ export async function fund(c: Ctx, id: string, o: FundOpts = {}) {
       // re-check the rail under the lock: a concurrent `fund --ark` may have just chosen direct Ark
       if (cur.fundRail === "ark" && !o.switchRail) throw new MarkError("FUNDING_IN_PROGRESS", `direct Ark funding was just chosen for this deal (${mk()} escrow fund ${id} --ark). Pay that way, or if you paid nothing there: ${mk()} escrow fund ${id} --switch-rail`);
       if (cur.fundRail === "stable" && !o.switchRail) throw stableRailError(id, cur);
-      const r = await s.createReceive(e.amountSats, e.address); swapId = r.id; invoice = r.invoice; swapStatus = r.status;
+      const r = await s.createReceive(e.amountSats, e.address); swapId = r.id; invoice = r.invoice; swapStatus = r.status; fundFees = r.fees;
       // the invoice is public (BOLT11) and kept next to the swap id so a later `fund` can show it again while it is unpaid
       c.index.set(id, { fundSwap: swapId, role: l.role ?? myRole(c, e), fundRail: "lightning", ...(r.invoice ? { fundInvoice: r.invoice } : {}) });
     });
@@ -551,7 +551,7 @@ export async function fund(c: Ctx, id: string, o: FundOpts = {}) {
     if (!known && !o.wait && !o.resumeClaim) return { escrowId: id, escrowAddress: e.address, amountSats: e.amountSats, swapId, swapStatus: "unknown", paymentReceived: null, dealCheck: check,
       note: `could not read the funding swap's status from the swap provider, so no invoice is shown (it may already be paid). Try again later: ${mk()} escrow fund ${id}` };
   }
-  const base0 = { escrowId: id, escrowAddress: e.address, amountSats: e.amountSats, swapId, newSwap, dealCheck: check, ...((v as any).termsWarning ? { termsWarning: (v as any).termsWarning } : {}) };
+  const base0 = { escrowId: id, escrowAddress: e.address, amountSats: e.amountSats, swapId, newSwap, ...(fundFees ? { swapFees: fundFees } : {}), dealCheck: check, ...((v as any).termsWarning ? { termsWarning: (v as any).termsWarning } : {}) };
   /** Result fields for the swap status seen last: the invoice appears ONLY while that status is awaiting payment (never stale). */
   // paymentReceived: true = paid, false = awaiting payment, null = unknown or the swap ended (no claim about the payment)
   const at = (st: string | undefined) => ({ ...base0, ...(invoice && st && SWAP_UNPAID.has(st) ? { invoice } : {}), ...(st ? { swapStatus: st } : {}),
@@ -709,7 +709,7 @@ async function signProposal(c: Ctx, e: Escrow, p: ProposalFull, role: Role) {
 }
 
 /** Payout chosen at signing time. Lightning: THIS Mark creates the Satora Arkade->Lightning swap (holds its refund key). */
-async function payoutSpec(c: Ctx, e: Escrow, kind: Kind, o: PayoutOpts): Promise<{ payout: Payout; authDest: string; swap?: { id: string; fundAddress: string; fundAmountSats: number }; stable?: Record<string, unknown> }> {
+async function payoutSpec(c: Ctx, e: Escrow, kind: Kind, o: PayoutOpts): Promise<{ payout: Payout; authDest: string; swap?: { id: string; fundAddress: string; fundAmountSats: number; fees?: import("../swap/provider.js").SwapFeeLines }; stable?: Record<string, unknown> }> {
   const given = [o.payoutInvoice, o.payoutLnaddr, o.payoutArk, o.payoutStable].filter(Boolean).length;
   if (given !== 1) throw new MarkError("BAD_REQUEST", "exactly one payout required: --payout-invoice <bolt11> | --payout-lnaddr <user@domain> | --payout-ark <ark address> | --payout-stable usdc|usdt0|usdc-base --payout-address <0x...>");
   if (o.payoutAddress && !o.payoutStable) throw new MarkError("BAD_REQUEST", "--payout-address (an EVM address) goes with --payout-stable usdc|usdt0|usdc-base");
@@ -778,7 +778,7 @@ export async function approve(c: Ctx, id: string, o: ApproveOpts = {}) {
   // sign only the proposal this home created and authorized: same kind, our swap's VHTLC as destination, same payout
   if (spec.stable) checkOwnStableProposal(prop, kind, spec.payout, spec.swap!.fundAddress);
   const signed = await signProposal(c, r.escrow, prop, role);
-  const out = { ...signed, payoutSwap: spec.swap ? { id: spec.swap.id, vhtlc: spec.swap.fundAddress, sourceSats: spec.swap.fundAmountSats } : undefined };
+  const out = { ...signed, payoutSwap: spec.swap ? { id: spec.swap.id, vhtlc: spec.swap.fundAddress, sourceSats: spec.swap.fundAmountSats, ...(spec.swap.fees ? { fees: spec.swap.fees } : {}) } : undefined };
   if (!o.wait) {
     if (!spec.stable) return out;
     const sent = ["released", "refunded"].includes((signed as any).escrow?.state);

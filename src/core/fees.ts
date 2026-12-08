@@ -122,7 +122,7 @@ export function feePreview(terms: FeeTerms | null | undefined, amountSats: numbe
   return { amountSats, platformFeeSats: n.feeOutputSats, platformFeeReason: n.reason,
     possibleDisputeFeeSats: d.feeOutputSats - n.feeOutputSats, disputeFeeApplies: d.feeOutputSats > n.feeOutputSats,
     estimatedSwapCostSats: swap, swapCostUpperBoundSats: o.swapUpperBoundSats ?? null,
-    swapCostNote: "Lightning payout only (Ark payouts have no swap cost). estimatedSwapCostSats = Satora protocol fee (live rate, ~0.3%) + typical routing (~0.5%); the exact cost depends on the destination (quote --dest). swapCostUpperBoundSats = cost if you invoice the estimate's recommendedInvoiceSats (includes the safety margin).",
+    swapCostNote: "Lightning payout only (Ark payouts have no swap cost). estimatedSwapCostSats = Satora protocol fee including the Agent Escrow 0.5% markup (live rate, Satora ~0.3% + Agent Escrow 0.5%) + typical routing (~0.5%); the exact cost depends on the destination (quote --dest). swapCostUpperBoundSats = cost if you invoice the estimate's recommendedInvoiceSats (includes the safety margin).",
     payeeReceives: { arkSats: n.payeeSats, lightningSatsEstimate: swap === null ? null : n.payeeSats - swap, lightningSatsAtLeast: o.swapUpperBoundSats == null ? null : n.payeeSats - o.swapUpperBoundSats, ifDisputeRuledArkSats: d.payeeSats },
     minDealSats: o.minDealSats, maxDealSats: o.maxDealSats, withinLimits: amountSats >= o.minDealSats && amountSats <= o.maxDealSats,
     schedule: terms ? feeSchedule(terms) : null };

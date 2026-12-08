@@ -289,3 +289,40 @@ test("MCP: swap_quote and swap_create cover Lightning ↔ Arkade; omitted confir
     assert.notEqual(r.swap, "created");
   } finally { await cl.close(); }
 });
+
+test("escrow Lightning funding (createReceive) sends the same referral + extraFees as mark swap Lightning → Arkade", async () => {
+  const calls = [];
+  const client = {
+    createLightningToArkadeSwap: async (p) => {
+      calls.push(p);
+      return { response: { id: "fund-1", bolt11_invoice: makeInvoice({ sats: 4980 }), target_amount: "4946", source_amount: "4980", status: "pending", fee_sats: 33, network_fee_sats: 1 } };
+    },
+  };
+  const p = provider(client);
+  const r = await p.createReceive(4946, ARK);
+  assert.deepEqual(calls[0], { targetAddress: ARK, targetAmountSats: 4946, referralCode: SWAP_REFERRAL_ID, extraFees: 50 });
+  assert.equal(r.fees.agentEscrowMarkupSats, 25); // 0.5% of 4,980 paid
+  assert.equal(r.fees.satoraFeeSats, 8); // protocol 33 includes markup 25
+  assert.equal(r.fees.networkFeeSats, 1);
+});
+
+test("escrow Lightning payout (createPay) sends the same referral + extraFees as mark swap Arkade → Lightning", async () => {
+  const calls = [];
+  const client = {
+    createArkadeToLightningSwap: async (p) => {
+      calls.push(p);
+      return { response: { id: "pay-1", arkade_vhtlc_address: ARK, source_amount: "4946", target_amount: "4886", status: "pending", fee_sats: 40, network_fee_sats: 20 } };
+    },
+  };
+  const p = provider(client);
+  const inv = makeInvoice({ sats: 4886 });
+  const r = await p.createPay(inv);
+  assert.equal(calls[0].lightningInvoice, inv);
+  assert.equal(calls[0].referralCode, SWAP_REFERRAL_ID);
+  assert.equal(calls[0].extraFees, 50);
+  assert.equal(r.fees.agentEscrowMarkupSats, 25); // 0.5% of 4,946 source
+  assert.equal(r.fees.satoraFeeSats, 15);
+  const lnaddr = "seller@example.com";
+  await p.createPay(lnaddr, 4946, { exactSource: true });
+  assert.deepEqual(calls[1], { lightningAddress: lnaddr, sourceAmountSats: 4946, referralCode: SWAP_REFERRAL_ID, extraFees: 50 });
+});
