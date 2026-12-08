@@ -709,6 +709,12 @@ async function signProposal(c: Ctx, e: Escrow, p: ProposalFull, role: Role) {
 }
 
 /** Payout chosen at signing time. Lightning: THIS Mark creates the Satora Arkade->Lightning swap (holds its refund key). */
+
+/** Lightning payout swap as `approve` returns it (CLI and MCP print this object). */
+export function payoutSwapView(swap?: { id: string; fundAddress: string; fundAmountSats: number; fees?: import("../swap/provider.js").SwapFeeLines }) {
+  return swap ? { id: swap.id, vhtlc: swap.fundAddress, sourceSats: swap.fundAmountSats, ...(swap.fees ? { fees: swap.fees } : {}) } : undefined;
+}
+
 async function payoutSpec(c: Ctx, e: Escrow, kind: Kind, o: PayoutOpts): Promise<{ payout: Payout; authDest: string; swap?: { id: string; fundAddress: string; fundAmountSats: number; fees?: import("../swap/provider.js").SwapFeeLines }; stable?: Record<string, unknown> }> {
   const given = [o.payoutInvoice, o.payoutLnaddr, o.payoutArk, o.payoutStable].filter(Boolean).length;
   if (given !== 1) throw new MarkError("BAD_REQUEST", "exactly one payout required: --payout-invoice <bolt11> | --payout-lnaddr <user@domain> | --payout-ark <ark address> | --payout-stable usdc|usdt0|usdc-base --payout-address <0x...>");
@@ -778,7 +784,7 @@ export async function approve(c: Ctx, id: string, o: ApproveOpts = {}) {
   // sign only the proposal this home created and authorized: same kind, our swap's VHTLC as destination, same payout
   if (spec.stable) checkOwnStableProposal(prop, kind, spec.payout, spec.swap!.fundAddress);
   const signed = await signProposal(c, r.escrow, prop, role);
-  const out = { ...signed, payoutSwap: spec.swap ? { id: spec.swap.id, vhtlc: spec.swap.fundAddress, sourceSats: spec.swap.fundAmountSats, ...(spec.swap.fees ? { fees: spec.swap.fees } : {}) } : undefined };
+  const out = { ...signed, payoutSwap: payoutSwapView(spec.swap) };
   if (!o.wait) {
     if (!spec.stable) return out;
     const sent = ["released", "refunded"].includes((signed as any).escrow?.state);
