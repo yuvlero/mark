@@ -76,3 +76,13 @@ test("install snippets use @latest; package.identifier stays bare", () => {
   const sj = JSON.parse(rd("../server.json"));
   assert.equal(sj.packages[0].identifier, pkg.name);
 });
+
+test("@arkade-os/sdk is pinned exactly and forced for npm and pnpm; @satora/swap loads against the installed SDK", async () => {
+  // 0.5.22 removed VHTLCContractHandler, which @satora/swap imports at load time; a ^range let fresh pnpm installs crash at startup.
+  const v = pkg.dependencies["@arkade-os/sdk"]; assert.match(v, /^\d+\.\d+\.\d+$/, "exact pin, no ^ or ~");
+  assert.equal(pkg.overrides["@arkade-os/sdk"], "$@arkade-os/sdk"); assert.equal(pkg.pnpm.overrides["@arkade-os/sdk"], v);
+  const lock = JSON.parse(rd("../npm-shrinkwrap.json")); assert.equal(lock.packages["node_modules/@arkade-os/sdk"].version, v);
+  assert.equal(lock.packages[""].version, pkg.version);
+  const sdk = await import("@arkade-os/sdk"); assert.ok(sdk.VHTLCContractHandler, "SDK must export VHTLCContractHandler");
+  await import("@satora/swap");
+});

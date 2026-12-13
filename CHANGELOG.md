@@ -2,6 +2,14 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.9.1] - 2026-12-13
+
+A dependency pin so fresh installs start again. No behaviour change in Mark.
+
+### Fixed
+- `@arkade-os/sdk` 0.5.22 (published 11 Dec 2026) removed `VHTLCContractHandler`, which `@satora/swap` 1.14.1 imports when it loads. Mark (`^0.5.20`) and `@satora/swap` (`^0.5.5`) both accepted 0.5.22, so any install that ignored our lockfile got 0.5.22 and Mark crashed at startup with `SyntaxError: ... does not provide an export named 'VHTLCContractHandler'`. This broke the Glama build, which runs `pnpm install` (pnpm does not read `npm-shrinkwrap.json`). `npm install @yuvlero/mark` was not affected, because the shipped `npm-shrinkwrap.json` pinned 0.5.20.
+- `@arkade-os/sdk` is now pinned to exactly 0.5.21, the newest release that still has `VHTLCContractHandler`. It is forced for every copy in the dependency tree by npm `overrides` and by `pnpm.overrides`, and it is locked in `npm-shrinkwrap.json`. Mark itself only uses `ArkAddress` from the SDK, which is unchanged. Move off the pin once `@satora/swap` ships a release that works with the newer SDK.
+
 ## [0.9.0] - 2026-12-07
 
 The local 0.8.4 security and dependency work ships as 0.9.0. Mark itself needed no API changes for `@arkade-os/sdk` 0.5.20 or `@satora/swap` 1.14.1: it still only uses `ArkAddress` from the SDK, and the Satora methods it calls (`getQuote`, `createSwap`, `createArkadeToLightningSwap`, `gaslessFundingPlan`, `signEscrowArkTx`, `signEscrowCheckpoints`, `Client.builder().withArkadeServerUrl`) are unchanged.
