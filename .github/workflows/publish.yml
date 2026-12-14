@@ -131,6 +131,9 @@ jobs:
         run: npm ci
 
       - name: Test
+        env:
+          # escrow-server is private and not checked out here; its live test runs on the release box.
+          MARK_SKIP_LIVE_SERVER: "1"
         run: env -u MARK_HOUSE_KEY -u MARK_HOUSE_KEY_FILE npm test
 
       - name: Pack the tested tree

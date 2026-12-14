@@ -188,7 +188,11 @@ test("offerTake refuses a take reply whose termsHash does not match what Mark si
 });
 
 test("live local escrow-server: create, show (code + URL), take (code + URL), cancel, self-take, CLI and MCP", { timeout: 180_000 }, async (t) => {
-  if (!fs.existsSync(path.join(SERVER_ROOT, "dist/src/server.js"))) throw new Error("escrow-server dist/src/server.js missing; build it first");
+  if (!fs.existsSync(path.join(SERVER_ROOT, "dist/src/server.js"))) {
+    // The private escrow-server repo is not checked out in the public CI/publish workflow.
+    if (process.env.MARK_SKIP_LIVE_SERVER === "1") { t.skip("no local escrow-server checkout (MARK_SKIP_LIVE_SERVER=1)"); return; }
+    throw new Error("escrow-server dist/src/server.js missing; build it first");
+  }
   const { P } = await startEscrow(t);
   const seller = await agent(P);
   const buyer = await agent(P);

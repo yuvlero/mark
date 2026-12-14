@@ -2,6 +2,19 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.9.3] - 2026-12-14
+
+Same code as 0.9.2, which was tagged but never published to npm because the first publish workflow run failed in its test step. 0.9.3 is the first release published from GitHub Actions with npm provenance.
+
+### Added
+- Nothing.
+
+### Changed
+- Tests: the live local escrow-server offer test is skipped only when `MARK_SKIP_LIVE_SERVER=1` and no escrow-server checkout is present. The publish workflow sets this, because the escrow-server repo is private and not checked out there. Without the flag, a missing checkout still fails the test as before.
+
+### Fixed
+- The "Publish to npm" workflow no longer fails on the test that needs a local escrow-server checkout.
+
 ## [0.9.2] - 2026-12-14
 
 A dependency refresh. No behaviour change in Mark.
