@@ -1,0 +1,197 @@
+# Publish @yuvlero/mark to npm with trusted publishing (OIDC), which adds npm provenance.
+#
+# Started by hand only: Actions -> "Publish to npm" -> Run workflow (on branch main),
+# with the version to publish. Nothing publishes on push, tag or release.
+# Only runs started by the repo owner (yuvlero) are accepted.
+# Release order: push main -> tag vX.Y.Z + GitHub release -> run this workflow -> check npm.
+# The run refuses to publish unless tag vX.Y.Z exists and points at the checked-out commit.
+# No npm token is used or needed. One-time npmjs.com setup: see RELEASING.md.
+#
+# Two jobs: "verify" runs the checks, install and tests without an OIDC token.
+# "publish" gets id-token: write, downloads the tarball that "verify" packed and
+# tested, checks its sha256, and publishes that tarball.
+name: Publish to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 0.9.2 (must equal package.json, server.json and npm-shrinkwrap.json)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Must be started by yuvlero from main
+        env:
+          REF: ${{ github.ref }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          if [ "$ACTOR" != "yuvlero" ] || [ "$TRIGGERING_ACTOR" != "yuvlero" ]; then
+            echo "::error::Only yuvlero may publish (actor=$ACTOR, triggering_actor=$TRIGGERING_ACTOR)"; exit 1
+          fi
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from branch main, not $REF"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Node 24 ships npm 11.x. Trusted publishing needs npm >= 11.5.1 and Node >= 22.14.0;
+      # Node 22.x ships npm 10.x, which is too old.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Check toolchain and version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          node -v; npm -v
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            if (maj < 22 || (maj === 22 && min < 14)) { console.error("Node >= 22.14.0 required"); process.exit(1); }
+          '
+          npm_v=$(npm -v)
+          if [ "$(printf '%s\n' 11.5.1 "$npm_v" | sort -V | head -1)" != "11.5.1" ]; then
+            echo "::error::npm >= 11.5.1 required for trusted publishing, found $npm_v"; exit 1
+          fi
+          node - "$VERSION" <<'JS'
+          const fs = require("fs");
+          const v = process.argv[2];
+          if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(v)) { console.error(`::error::version input must be X.Y.Z, got ${JSON.stringify(v)}`); process.exit(1); }
+          const rd = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+          const pkg = rd("package.json"), srv = rd("server.json"), lock = rd("npm-shrinkwrap.json");
+          const rows = [
+            ["package.json version", pkg.version],
+            ["server.json version", srv.version],
+            ["server.json packages[0].version", srv.packages?.[0]?.version],
+            ["npm-shrinkwrap.json version", lock.version],
+            ['npm-shrinkwrap.json packages[""].version', lock.packages?.[""]?.version],
+          ];
+          let bad = 0;
+          for (const [k, val] of rows) { const ok = val === v; if (!ok) bad++; console.log(`${ok ? "ok " : "MISMATCH"} ${k} = ${val}`); }
+          const repo = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url;
+          const repoOk = /^(git\+)?https:\/\/github\.com\/yuvlero\/mark(\.git)?$/.test(repo || "") || repo === "github:yuvlero/mark";
+          console.log(`${repoOk ? "ok " : "MISMATCH"} package.json repository = ${repo}`);
+          if (!repoOk) bad++;
+          if (pkg.name !== "@yuvlero/mark") { console.log(`MISMATCH package name = ${pkg.name}`); bad++; }
+          if (bad) { console.error(`::error::${bad} check(s) failed for version ${v}`); process.exit(1); }
+          JS
+
+      - name: Refuse if this version is already on npm (fail closed)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if out=$(npm view "@yuvlero/mark@$VERSION" version 2>&1); then
+            echo "::error::@yuvlero/mark@$VERSION is already published ($out)"; exit 1
+          fi
+          if ! printf '%s\n' "$out" | grep -q 'code E404'; then
+            echo "::error::Could not confirm that @yuvlero/mark@$VERSION is unpublished (registry error, not E404):"; printf '%s\n' "$out"; exit 1
+          fi
+          echo "@yuvlero/mark@$VERSION is not on npm yet (E404)"
+
+      - name: Tag vX.Y.Z must exist and point at this commit
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          tag_commit=$(git ls-remote origin "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}" | awk '/\^\{\}$/ { peeled=$1 } !/\^\{\}$/ { plain=$1 } END { print (peeled != "" ? peeled : plain) }')
+          if [ -z "$tag_commit" ]; then
+            echo "::error::origin has no tag v$VERSION. Tag and release first (RELEASING.md step 7)."; exit 1
+          fi
+          head_commit=$(git rev-parse HEAD)
+          if [ "$tag_commit" != "$head_commit" ]; then
+            echo "::error::tag v$VERSION points at $tag_commit, but this run checked out $head_commit (main moved?). Not publishing."; exit 1
+          fi
+          echo "ok  tag v$VERSION -> $head_commit"
+
+      - name: Install (clean)
+        run: npm ci
+
+      - name: Test
+        run: env -u MARK_HOUSE_KEY -u MARK_HOUSE_KEY_FILE npm test
+
+      - name: Pack the tested tree
+        id: pack
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkg"
+          tarball=$(npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pkg" --silent | tail -1)
+          [ "$tarball" = "yuvlero-mark-$VERSION.tgz" ] || { echo "::error::unexpected tarball name $tarball"; exit 1; }
+          sha256=$(sha256sum "$RUNNER_TEMP/pkg/$tarball" | cut -d' ' -f1)
+          tar tzf "$RUNNER_TEMP/pkg/$tarball" | grep -x 'package/dist/src/cli.js' >/dev/null || { echo "::error::dist/src/cli.js missing from tarball"; exit 1; }
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "packed $tarball sha256=$sha256"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/pkg/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # OIDC token for npm trusted publishing and provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/pkg
+
+      # Node 24 ships npm 11.x (trusted publishing needs npm >= 11.5.1).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Check the tarball is the one verify packed
+        env:
+          VERSION: ${{ inputs.version }}
+          EXPECTED_TARBALL: ${{ needs.verify.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          npm -v
+          cd "$RUNNER_TEMP/pkg"
+          ls -l
+          [ "$EXPECTED_TARBALL" = "yuvlero-mark-$VERSION.tgz" ] || { echo "::error::unexpected tarball $EXPECTED_TARBALL"; exit 1; }
+          actual=$(sha256sum "$EXPECTED_TARBALL" | cut -d' ' -f1)
+          [ "$actual" = "$EXPECTED_SHA256" ] || { echo "::error::tarball sha256 $actual != $EXPECTED_SHA256"; exit 1; }
+          echo "ok  $EXPECTED_TARBALL sha256=$actual"
+
+      - name: Publish the tested tarball with provenance
+        env:
+          TARBALL: ${{ needs.verify.outputs.tarball }}
+        run: npm publish "$RUNNER_TEMP/pkg/$TARBALL" --provenance --access public

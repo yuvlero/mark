@@ -635,6 +635,8 @@ Run `mark mcp [--network …] [--escrow-url …]` as a stdio MCP server. Example
 
 ## Development
 
+Releases from 0.9.2 on that are published by this repository's GitHub Actions workflow carry npm provenance. To check the signatures and provenance of an installed copy: `npm install @yuvlero/mark` in an empty folder, then `npm audit signatures`.
+
 ```bash
 npm ci && npm test          # builds, then runs the unit tests (HTTP mocked)
 ```
