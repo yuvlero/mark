@@ -2,6 +2,20 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.9.2] - 2026-12-14
+
+A dependency refresh. No behaviour change in Mark.
+
+### Added
+- Nothing.
+
+### Changed
+- Dependencies: `@scure/base` ^2.5.1 (was ^2.4.0), `@scure/bip32` ^2.5.0, `@scure/bip39` ^2.5.0 and `@scure/btc-signer` ^2.5.0 (were ^2.4.0 / ^2.4.1). These are type clean-ups (they now need TypeScript 5.7 or newer to compile against; Mark uses 5.9.3) plus dependency updates inside those packages. `@arkade-os/sdk` 0.5.21 pins its own exact copies of `@scure/base` 2.4.0, `@scure/bip39` 2.4.0 and `@scure/btc-signer` 2.4.1, so those older copies stay nested under the SDK. Mark and the SDK only pass plain bytes, hex and base64 PSBTs between them, never class instances, so the two copies do not clash. `@satora/swap` 1.14.1 and the SDK's descriptor helpers accept the new versions and share Mark's copies.
+- Dependencies: `viem` 2.58.13 (was 2.58.10, exact pin kept). Patch releases with bug fixes in `parseUnits`, typed-data hashing, transaction parsing and signing, plus an `ox` update. Mark's EVM swap code does not use the changed Tempo account features.
+
+### Fixed
+- Nothing new. `@arkade-os/sdk` stays pinned to exactly 0.5.21 (with the npm and pnpm overrides from 0.9.1), because 0.5.22 removed `VHTLCContractHandler`, which `@satora/swap` 1.14.1 needs.
+
 ## [0.9.1] - 2026-12-13
 
 A dependency pin so fresh installs start again. No behaviour change in Mark.
