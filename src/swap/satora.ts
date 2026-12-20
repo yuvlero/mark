@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Client, getUsdPrices, TOKEN_MESSENGER_V2 } from "@satora/swap";
-import type { SwapFeeLines, SwapProvider, SwapInfo, ClaimResult, StableSwapCreated, StableSwapInfo, ReverseQuoteInput, ReverseCreateInput, ReverseSwapCreated, ReverseSwapInfo, FundResult, ReversePin, RailQuoteInput, RailCreateInput, RailSwapCreated, RailSwapInfo } from "./provider.js";
+import { BOLT11_DESCRIPTION_MAX_BYTES, type SwapFeeLines, type SwapProvider, SwapInfo, ClaimResult, StableSwapCreated, StableSwapInfo, ReverseQuoteInput, ReverseCreateInput, ReverseSwapCreated, ReverseSwapInfo, FundResult, ReversePin, RailQuoteInput, RailCreateInput, RailSwapCreated, RailSwapInfo } from "./provider.js";
 import { validPin, pinMismatch } from "./reversePin.js";
 import { isReverseDir } from "./states.js";
 import { arbitrumReader, baseReader, viemSigner, gasNeedWei, transferData, BASE_CHAIN_ID, type EvmReader } from "./evm.js";
@@ -154,10 +154,14 @@ export class SatoraProvider implements SwapProvider {
     return new SatoraProvider(c, opts.baseUrl, opts.arkServerUrl, sdir);
   }
 
-  async createReceive(amountSats: number, arkAddress: string) {
+  async createReceive(amountSats: number, arkAddress: string, opts?: { invoiceDescription?: string }) {
     // Escrow Lightning funding: same referral ID and markup (extraFees) as `mark swap` Lightning → Arkade.
     const extraFees = checkMarkupBps(SWAP_MARKUP_BPS);
-    const r: any = await this.c.createLightningToArkadeSwap({ targetAddress: arkAddress, targetAmountSats: amountSats, referralCode: SWAP_REFERRAL_ID, extraFees });
+    const desc = opts?.invoiceDescription;
+    if (desc !== undefined && new TextEncoder().encode(desc).length > BOLT11_DESCRIPTION_MAX_BYTES) {
+      throw new MarkError("BAD_REQUEST", `invoiceDescription exceeds ${BOLT11_DESCRIPTION_MAX_BYTES} UTF-8 bytes`);
+    }
+    const r: any = await this.c.createLightningToArkadeSwap({ targetAddress: arkAddress, targetAmountSats: amountSats, referralCode: SWAP_REFERRAL_ID, extraFees, ...(desc !== undefined ? { invoiceDescription: desc } : {}) });
     const res = r.response;
     // Markup is a share of the sats paid over Lightning (source), the same base `mark swap` uses for Lightning → Arkade.
     const fees = escrowSwapFeeLines(res, Number(res.source_amount) || amountSats);

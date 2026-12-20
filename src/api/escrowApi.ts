@@ -61,7 +61,7 @@ export interface Escrow {
   /** newer servers: the server's own auto-refund countdown (Mark recomputes it locally, see core/usecases.ts myCountdown) */
   deadlineCountdown?: unknown;
   /** null on legacy deals */
-  terms?: { title: string; description: string; deliverable?: string; acceptance?: string; deliverableSha256?: string } | null; termsHash?: string | null;
+  terms?: { title: string; description: string; deliverable?: string; acceptance?: string; deliverableSha256?: string } | null; termsHash?: string | null; canonicalTerms?: string | null;
   acceptances?: Partial<Record<"buyer" | "seller", { sig: string; at: string; via?: "offer" }>> | null; termsAgreed?: boolean;
   /** Present on deals created by taking an open offer; used to verify the creator's via:"offer" acceptance. */
   offer?: { code: string; creatorRole: "buyer" | "seller"; deadlineSeconds: number; expiresAt: number; ts: number; nonce: string; offerHash: string };
@@ -163,7 +163,7 @@ export interface PublicOffer {
   amountSats: number; terms: { title: string; description: string; deliverable?: string; acceptance?: string; deliverableSha256?: string };
   deadlineSeconds: number; expiresAt: string; createdAt: string;
   fees: FeeTerms | null; rule: { type: string; sha256?: string; url?: string }; arbiterMode: "auto" | "manual";
-  offerHash: string; sig: string; ts: number; nonce: string;
+  offerHash: string; canonicalOffer?: string | null; sig: string; ts: number; nonce: string;
   escrowId?: string | null; takenAt?: string | null; takerPubkey?: string | null; canceledAt?: string | null;
 }
 export class EscrowApi {

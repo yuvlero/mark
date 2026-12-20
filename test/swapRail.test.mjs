@@ -304,6 +304,16 @@ test("escrow Lightning funding (createReceive) sends the same referral + extraFe
   assert.equal(r.fees.agentEscrowMarkupSats, 25); // 0.5% of 4,980 paid
   assert.equal(r.fees.satoraFeeSats, 8); // protocol 33 includes markup 25
   assert.equal(r.fees.networkFeeSats, 1);
+  // optional invoiceDescription is forwarded as-is when <= 639 UTF-8 bytes
+  const desc = "Agent Escrow deal 01290412-1cca-45a9-afb1-b7e288c8056c terms sha256:" + "ab".repeat(32);
+  await p.createReceive(4946, ARK, { invoiceDescription: desc });
+  assert.deepEqual(calls[1], { targetAddress: ARK, targetAmountSats: 4946, referralCode: SWAP_REFERRAL_ID, extraFees: 50, invoiceDescription: desc });
+  // exact 639 UTF-8 bytes is accepted
+  await p.createReceive(4946, ARK, { invoiceDescription: "a".repeat(639) });
+  assert.equal(calls[2].invoiceDescription.length, 639);
+  // > 639 UTF-8 bytes is refused before calling Satora
+  await assert.rejects(() => p.createReceive(4946, ARK, { invoiceDescription: "a".repeat(640) }), (e) => e.code === "BAD_REQUEST");
+  await assert.rejects(() => p.createReceive(4946, ARK, { invoiceDescription: "é".repeat(320) }), (e) => e.code === "BAD_REQUEST");
 });
 
 test("escrow Lightning payout (createPay) sends the same referral + extraFees as mark swap Arkade → Lightning", async () => {

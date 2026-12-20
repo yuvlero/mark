@@ -57,9 +57,12 @@ export interface RailSwapInfo extends RailSwapCreated {
 export interface RailQuoteInput { from: SwapSource; to: SwapRail; bps: number; sats?: number; invoice?: string }
 export interface RailCreateInput { from: SwapSource; to: SwapRail; bps: number; sats?: number; address?: string; invoice?: string }
 
+/** Maximum UTF-8 byte length of a BOLT11 plain description (`d` tag). */
+export const BOLT11_DESCRIPTION_MAX_BYTES = 639;
+
 export interface SwapProvider {
   readonly name: string;
-  createReceive(amountSats: number, arkAddress: string): Promise<ReceiveSwap>;
+  createReceive(amountSats: number, arkAddress: string, opts?: { invoiceDescription?: string }): Promise<ReceiveSwap>;
   /** target: bolt11 invoice or lightning address (requires amountSats). */
   createPay(target: string, amountSats?: number, opts?: { exactSource?: boolean }): Promise<PaySwap>;
   get(id: string): Promise<SwapInfo>;

@@ -64,6 +64,16 @@ export function offerDocument(o: OfferBinding) {
     rule: canonicalRule(o.rule ?? { type: "manual" }), arbiterMode: o.arbiterMode, ts: o.ts, nonce: o.nonce.toLowerCase() };
 }
 export const offerHash = (o: OfferBinding) => termsHash(offerDocument(o));
+/** Exact canonical JSON bytes (UTF-8) whose SHA-256 is `offerHash`. */
+export const canonicalOfferJson = (o: OfferBinding) => canonicalJson(offerDocument(o));
+/** Exact canonical offer JSON for a stored/public offer, or null if its fields cannot form a valid document. */
+export function tryCanonicalOfferJson(o: Pick<StoredOffer, "network" | "creatorPubkey" | "creatorRole" | "amountSats" | "terms" | "deadlineSeconds" | "expiresAt" | "fees" | "rule" | "arbiterMode" | "ts" | "nonce"> & { offerHash?: string }): string | null {
+  try {
+    const doc = offerDocument(offerBindingFrom(o));
+    if (o.offerHash !== undefined && termsHash(doc) !== o.offerHash) return null;
+    return canonicalJson(doc);
+  } catch { return null; }
+}
 
 /** Rebuild the signed offer binding from a stored or public offer (ISO or unix `expiresAt`). */
 export function offerBindingFrom(o: {
@@ -137,7 +147,7 @@ export function publicOffer(o: StoredOffer, base = "") {
     code: o.code, url, status: o.status, network: o.network,
     creatorPubkey: o.creatorPubkey, creatorRole: o.creatorRole, takerRole: (o.creatorRole === "buyer" ? "seller" : "buyer") as OfferRole,
     amountSats: o.amountSats, terms: o.terms, deadlineSeconds: o.deadlineSeconds, expiresAt: o.expiresAt, createdAt: o.createdAt,
-    fees: o.fees, rule: o.rule, arbiterMode: o.arbiterMode, offerHash: o.offerHash, sig: o.sig, ts: o.ts, nonce: o.nonce,
+    fees: o.fees, rule: o.rule, arbiterMode: o.arbiterMode, offerHash: o.offerHash, canonicalOffer: tryCanonicalOfferJson(o), sig: o.sig, ts: o.ts, nonce: o.nonce,
     ...(o.status === "taken" ? { escrowId: o.escrowId, takenAt: o.takenAt, takerPubkey: o.takerPubkey } : {}),
     ...(o.status === "canceled" ? { canceledAt: o.canceledAt } : {}),
   };

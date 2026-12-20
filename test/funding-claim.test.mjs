@@ -195,3 +195,52 @@ test("fund --wait: a transient swap-provider error while polling does not end th
   const r = await uc.fund(await ctx(m.s, (c) => deal(c, m.n.claim ? { state: "funded" } : {})), "e1", { wait: true, timeoutSec: 5, pollMs: 5 });
   assert.equal(m.n.claim, 1); assert.ok(r.escrow); assert.equal(r.claim.success, true);
 });
+
+test("fundingInvoiceDescription formats deal id + termsHash within 639 bytes and returns undefined without a hash", () => {
+  const h = "AB".repeat(32);
+  const d = uc.fundingInvoiceDescription("deal-123", h);
+  assert.equal(d, "Agent Escrow deal deal-123 terms sha256:" + h.toLowerCase());
+  assert.ok(Buffer.byteLength(d, "utf8") <= 639);
+  assert.equal(uc.fundingInvoiceDescription("deal-123", null), undefined);
+  assert.equal(uc.fundingInvoiceDescription("deal-123", undefined), undefined);
+  assert.throws(() => uc.fundingInvoiceDescription("x".repeat(600), h), (e) => e.code === "BAD_REQUEST");
+});
+
+test("fund passes invoiceDescription with termsHash to createReceive, and omits it on legacy deals without termsHash", async () => {
+  const seen = [];
+  const makeSwap = () => ({ name: "mock",
+    createReceive: async (sats, addr, opts) => { seen.push({ sats, addr, opts }); return { id: "sw1", invoice: INV, amountSats: sats, status: "pending" }; },
+    get: async () => ({ id: "sw1", status: "pending" }),
+    claim: async () => ({ success: true, txid: "t1" }),
+  });
+  // Legacy deal (terms: null, termsHash: null): no invoiceDescription invented
+  const cLegacy = await ctx(makeSwap());
+  await uc.fund(cLegacy, "e1");
+  assert.equal(seen[0].opts, undefined);
+
+  // Deal with agreed terms + termsHash: exact plain BOLT11 d-tag description passed
+  const { schnorr } = await import("@noble/curves/secp256k1.js");
+  const { hex } = await import("@scure/base");
+  const { termsDocument, termsHash: computeTermsHash } = await import("../dist/src/core/terms.js");
+  const sellerPriv = crypto.randomBytes(32);
+  const sellerPub = hex.encode(schnorr.getPublicKey(sellerPriv));
+  tmpHome(); await uc.init("mutinynet");
+  let cTerms;
+  const termsObj = { title: "Logo", description: "One SVG logo" };
+  let agreedDeal;
+  const f = mockFetch({
+    "GET /escrows/e2": async () => [200, agreedDeal],
+    "POST /escrows/e2/funding-swap": async () => [200, { recorded: true }],
+  });
+  cTerms = await openCtx("mutinynet", { escrowUrl: URL_, fetchImpl: f, swapFactory: async () => makeSwap() });
+  const th = computeTermsHash(termsDocument(termsObj, { network: "mutinynet", amountSats: 5000, buyerPubkey: cTerms.pubkey, sellerPubkey: sellerPub }));
+  const buyerSig = hex.encode(schnorr.sign(hex.decode(th), cTerms.secret));
+  const sellerSig = hex.encode(schnorr.sign(hex.decode(th), sellerPriv));
+  agreedDeal = deal(cTerms, {
+    id: "e2", network: "mutinynet", sellerPubkey: sellerPub, terms: termsObj, termsHash: th,
+    acceptances: { buyer: { sig: buyerSig, at: new Date().toISOString() }, seller: { sig: sellerSig, at: new Date().toISOString() } },
+    termsAgreed: true,
+  });
+  await uc.fund(cTerms, "e2");
+  assert.deepEqual(seen[1].opts, { invoiceDescription: `Agent Escrow deal e2 terms sha256:${th}` });
+});

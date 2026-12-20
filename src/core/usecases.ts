@@ -491,6 +491,17 @@ export function withFundLock<T>(c: Ctx, id: string, f: () => Promise<T>): Promis
 
 /** Funding precondition (Lightning and Ark): both parties accepted these exact terms, and the server's hash is the one I signed.
  *  Legacy deals (terms null) fund as before. */
+import { BOLT11_DESCRIPTION_MAX_BYTES } from "../swap/provider.js";
+export { BOLT11_DESCRIPTION_MAX_BYTES };
+/** Plain BOLT11 `d`-tag description for an escrow Lightning funding invoice, or undefined when the deal has no termsHash (legacy deal). */
+export function fundingInvoiceDescription(dealId: string, termsHash?: string | null): string | undefined {
+  if (!termsHash || !/^[0-9a-f]{64}$/i.test(termsHash)) return undefined;
+  const desc = `Agent Escrow deal ${dealId} terms sha256:${termsHash.toLowerCase()}`;
+  if (new TextEncoder().encode(desc).length > BOLT11_DESCRIPTION_MAX_BYTES) {
+    throw new MarkError("BAD_REQUEST", `funding invoice description exceeds ${BOLT11_DESCRIPTION_MAX_BYTES} UTF-8 bytes`);
+  }
+  return desc;
+}
 export function checkFundTerms(c: Ctx, e: Escrow, id: string) {
   const v = verifyDealTerms(c, e);
   if (!v.agreed) throw new MarkError("TERMS_NOT_ACCEPTED", v.hashVerified === false ? "terms hash mismatch; refusing to fund" : `both parties must accept the terms before funding (buyer: ${(v.accepted as any).buyer.accepted}, seller: ${(v.accepted as any).seller.accepted}). Run: ${mk()} escrow accept ${id}`, { accepted: v.accepted });
@@ -534,7 +545,8 @@ export async function fund(c: Ctx, id: string, o: FundOpts = {}) {
       // re-check the rail under the lock: a concurrent `fund --ark` may have just chosen direct Ark
       if (cur.fundRail === "ark" && !o.switchRail) throw new MarkError("FUNDING_IN_PROGRESS", `direct Ark funding was just chosen for this deal (${mk()} escrow fund ${id} --ark). Pay that way, or if you paid nothing there: ${mk()} escrow fund ${id} --switch-rail`);
       if (cur.fundRail === "stable" && !o.switchRail) throw stableRailError(id, cur);
-      const r = await s.createReceive(e.amountSats, e.address); swapId = r.id; invoice = r.invoice; swapStatus = r.status; fundFees = r.fees;
+      const invoiceDescription = fundingInvoiceDescription(e.id || id, e.termsHash);
+      const r = await s.createReceive(e.amountSats, e.address, invoiceDescription ? { invoiceDescription } : undefined); swapId = r.id; invoice = r.invoice; swapStatus = r.status; fundFees = r.fees;
       // the invoice is public (BOLT11) and kept next to the swap id so a later `fund` can show it again while it is unpaid
       c.index.set(id, { fundSwap: swapId, role: l.role ?? myRole(c, e), fundRail: "lightning", ...(r.invoice ? { fundInvoice: r.invoice } : {}) });
     });
