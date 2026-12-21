@@ -60,16 +60,16 @@
   "author": "",
   "dependencies": {
     "@arkade-os/sdk": "0.5.21",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@noble/curves": "^2.5.0",
-    "@noble/hashes": "^2.5.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
     "@satora/swap": "^1.14.1",
     "@scure/base": "^2.5.1",
     "@scure/bip32": "^2.5.0",
     "@scure/bip39": "^2.5.0",
     "@scure/btc-signer": "^2.5.0",
     "light-bolt11-decoder": "^3.2.0",
-    "viem": "2.58.13",
+    "viem": "2.58.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {
