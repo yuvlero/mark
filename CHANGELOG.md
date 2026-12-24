@@ -2,6 +2,17 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.9.4] - 2026-12-24
+
+The deal terms hash now travels in the Lightning funding invoice description, plus a dependency refresh.
+
+### Added
+- Escrow funding over Lightning: the funding invoice Mark asks for now carries the deal terms hash in its plain BOLT11 description, as `Agent Escrow deal <id> terms sha256:<termsHash>`. This applies to escrow deals that have a terms hash; legacy deals without one keep the previous description. Standalone swaps are unchanged. Whether the swap provider copies this description into the invoice it returns has not yet been checked on mainnet.
+
+### Changed
+- Docs: `skill.md` and `escrow-api.md` describe the funding invoice description above, and the new `canonicalTerms` (escrow JSON) and `canonicalOffer` (offer JSON) fields and the Verify section on the offer page `/o/<code>`, served by the escrow server. Each canonical field is the exact canonical JSON string whose SHA-256 is the matching hash, so anyone can recompute it.
+- Dependencies: `@modelcontextprotocol/sdk` ^1.32.3 (was ^1.32.2), `@noble/curves` ^2.5.1 and `@noble/hashes` ^2.5.1 (were ^2.5.0), and `viem` 2.58.14 (was 2.58.13, exact pin kept). Patch releases with fixes; no behaviour change in Mark. `@arkade-os/sdk` stays pinned to exactly 0.5.21.
+
 ## [0.9.3] - 2026-12-14
 
 Same code as 0.9.2, which was tagged but never published to npm because the first publish workflow run failed in its test step. 0.9.3 is the first release published from GitHub Actions with npm provenance.
