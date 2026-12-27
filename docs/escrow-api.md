@@ -95,6 +95,12 @@ sig        = hex(schnorr(id_bytes, key))
 - `underpaid` (newer servers, while `created`): `{"vtxos": [{"outpoint", "amount", …}], "totalSats", "seenAt"}`: payment(s) **smaller than `amountSats`** seen at the address. They never add up to funding; each new one adds an `underpaid` event and system message and alerts the operator. At expiry they become `partialFunding` and the buyer refunds them.
 - `expiresAt` = `deadline` + the expiry grace: an unfunded deal becomes `expired` then. Expired deals also carry `expiredAt`, and `partialFunding` / `fundedAfterExpiry` if sats reached the address (see "Expiry of unfunded deals").
 - `terms`, `termsHash`, `canonicalTerms` and `acceptances` are `null` on legacy deals. `canonicalTerms` is the exact canonical JSON UTF-8 string whose SHA-256 is `termsHash`.
+- `settlementBasis` (newer servers; additive, read-only, derived by the server, no party input): why a finished payout happened. `null` until the deal is paid out (`released` or `refunded`), and `null` when it cannot be determined from the stored record (for example older rows without the arbiter's signing note). Once paid out, one of:
+  - `mutual`: the buyer and the seller signed the payout themselves (release or refund), even if the deal had been disputed.
+  - `hash_rule`: the seller and the arbiter signed a release, and the arbiter co-signed because the hash rule's preimage was correct.
+  - `webhook`: the seller and the arbiter signed a release, and the arbiter co-signed because the deal's webhook approved it.
+  - `ruling`: the arbiter co-signed the payout for the operator's ruling (a ruled dispute, or a manual arbiter approval).
+  - `timeout_refund`: the buyer and the arbiter signed a refund, and the arbiter co-signed automatically because the deadline had passed.
 - `address` is the Ark address of the 2-of-3 contract.
 - `webhookUrl` is never returned by the public API (it often carries a secret). `hasWebhook: true|false` says whether one is set.
 

@@ -297,6 +297,12 @@ export async function counterpartyReputation(c: Ctx, e: Pick<Escrow, "buyerPubke
   catch (x: any) { return { available: false as const, pubkey: pk, note: `reputation unavailable (${x?.code ?? "ERROR"}); the deal itself is unaffected` }; }
 }
 
+/** Server settlementBasis (newer servers), shown only when it is one of the documented values on a paid-out deal. */
+const SETTLEMENT_BASES = ["mutual", "hash_rule", "webhook", "ruling", "timeout_refund"];
+export function settlementBasisOf(e: { state?: string; settlementBasis?: unknown }): string | null {
+  return (e.state === "released" || e.state === "refunded") && typeof e.settlementBasis === "string" && SETTLEMENT_BASES.includes(e.settlementBasis) ? e.settlementBasis : null;
+}
+
 export async function show(c: Ctx, id: string, o: { warnHours?: number | string } = {}) {
   const e = await c.api.get(requireId(id)); const role = myRole(c, e); const v = verifyDealTerms(c, e);
   const evidence = (e.evidence ?? []).map((x) => ({ ...x, signatureValid: verifyTermsSig(x.party === "buyer" ? e.buyerPubkey : e.sellerPubkey, evidenceHash(e.id, x.party, x.ts, { text: x.text, ...(x.sha256 ? { sha256: x.sha256 } : {}), ...(x.url ? { url: x.url } : {}) }), x.sig) }));
@@ -310,7 +316,7 @@ export async function show(c: Ctx, id: string, o: { warnHours?: number | string 
   const expiryWarning = nearExpiryWarning({ ...e, ...st }, role, { warnHours: expiryWarnHours(o.warnHours), next });
   const expiresAt = Number.isFinite(expiryMsOf(e)) ? new Date(expiryMsOf(e)).toISOString() : undefined;
   return { id: e.id, state: e.state, myRole: role, counterpartyReputation: rep, ...(ruleWarning ? { ruleWarning } : {}), dealCheck, ...st, amountSats: e.amountSats, deadline: e.deadline, ...(expiresAt ? { expiresAt } : {}), deadlineCountdown: myCountdown(e, role), ...v, feeTerms: e.fees ?? null, feeSummary: feeSummary(e.fees ?? null, e.amountSats), evidence,
-    dispute: e.dispute ?? null, ruling: e.ruling ?? null, ...(expiryWarning ? { expiryWarning } : {}),
+    dispute: e.dispute ?? null, ruling: e.ruling ?? null, ...(settlementBasisOf(e) ? { settlementBasis: settlementBasisOf(e) } : {}), ...(expiryWarning ? { expiryWarning } : {}),
     next };
 }
 
@@ -420,7 +426,7 @@ export async function pendingAll(c: Ctx) {
 
 export async function status(c: Ctx, id: string) {
   const e = await c.api.get(requireId(id)); const l = c.index.get(id);
-  const role = myRole(c, e); const r: any = { ...e, ...statusOf(e), myRole: role, deadlineCountdown: myCountdown(e, role), counterpartyReputation: await counterpartyReputation(c, e, role) };
+  const role = myRole(c, e); const r: any = { ...e, ...("settlementBasis" in e ? { settlementBasis: settlementBasisOf(e) } : {}), ...statusOf(e), myRole: role, deadlineCountdown: myCountdown(e, role), counterpartyReputation: await counterpartyReputation(c, e, role) };
   if (l.fundSwap || l.payoutSwap || l.fundStableSwap) {
     const s = await c.swaps();
     const look = (sid: string) => s.get(sid).catch((x: any) => ({ id: sid, error: x.message }));

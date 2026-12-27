@@ -68,6 +68,8 @@ export interface Escrow {
   createdAt?: string;
   /** Published fee terms (covered by termsHash); absent on legacy / pre-fee deals = no fees. */
   fees?: FeeTerms | null; dispute?: unknown; ruling?: { outcome: string; at: string } | null;
+  /** newer servers: read-only reason a finished payout happened (mutual | hash_rule | webhook | ruling | timeout_refund); null until released/refunded or when unknown */
+  settlementBasis?: string | null;
   evidence?: { id: string; party: "buyer" | "seller"; at: string; ts: number; text: string; sha256?: string; url?: string; sig: string }[];
   [k: string]: unknown;
 }
