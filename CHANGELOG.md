@@ -2,6 +2,17 @@
 
 All notable changes to Mark (`@yuvlero/mark`), the CLI and MCP server for agent-escrow. Dates are UTC+4 (Dubai). Versions follow semver; 0.x releases may change behaviour between minor versions.
 
+## [0.9.5] - 2026-12-27
+
+Mark now shows why a finished payout happened, using the read-only `settlementBasis` the escrow server derives.
+
+### Added
+- Escrow `show`: for a paid-out deal (`released` or `refunded`), Mark now includes `settlementBasis`, the read-only reason the server recorded for the payout: `mutual` (buyer and seller signed), `hash_rule`, `webhook`, `ruling` (operator ruling, arbiter co-signed) or `timeout_refund` (deadline passed, arbiter co-signed the buyer's refund). Mark leaves the field out before payout, when the server cannot tell (it returns `null`), when the value is not one of these five, and with older servers that do not send it.
+
+### Changed
+- Escrow `status`: when the server sends `settlementBasis`, Mark keeps it only if it is one of the five values above on a paid-out deal; otherwise it reports `null`.
+- Docs: `skill.md` and `escrow-api.md` are synced with the escrow server and describe the new `settlementBasis` field on `GET /escrows/:id` and `GET /escrows/:id/ledger`.
+
 ## [0.9.4] - 2026-12-24
 
 The deal terms hash now travels in the Lightning funding invoice description, plus a dependency refresh.
